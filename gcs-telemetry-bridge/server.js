@@ -5,6 +5,7 @@ const WebSocket = require('ws');
 const MAVLink = require('mavlink');
 const EventEmitter = require('events');
 const jwt = require('jsonwebtoken');
+const UdpTransport = require('./transports/UdpTransport');
 
 // ==========================================
 // CONFIGURATION (S-04: Environment variables with fallbacks)
@@ -58,16 +59,12 @@ let isMavlinkReady = false;
 let isDroneConnected = false;
 let lastDroneHeartbeat = 0; // C-04: Timestamp of last drone heartbeat for liveness tracking
 
-// Sprint 5: Connection state machine for dynamic discovery
+// Connection state machine (application-level liveness)
 // DISCOVERING → CONNECTED → STALE → DISCOVERING (cycle)
+// Note: 'CONNECTED' means heartbeat is being received (liveness).
+// Transport-level endpoint resolution is separate (transport.isConnected).
 const ConnState = { DISCOVERING: 'DISCOVERING', CONNECTED: 'CONNECTED', STALE: 'STALE' };
 let connectionState = ConnState.DISCOVERING;
-
-// Sprint 5: Dynamic drone endpoint — learned from incoming HEARTBEAT rinfo
-// { address: string, port: number } or null if not yet discovered
-let droneEndpoint = DISCOVERY_MODE === 'static'
-    ? { address: SITL_HOST, port: SITL_UDP_PORT }
-    : null;
 
 let telemetryState = {
     timestamp: Date.now(),
@@ -122,56 +119,12 @@ mavReceiver.on('ready', () => {
 });
 
 // ==========================================
-// UDP CONNECTION (Sprint 5: Dynamic Discovery)
+// TRANSPORT LAYER
 // ==========================================
-const dgram = require('dgram');
-const mavSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+const transport = new UdpTransport();
 
-/**
- * Sprint 5: Auto-discovery — extract the sender's IP:port from the first
- * incoming HEARTBEAT packet (sysid=1) and cache it as droneEndpoint.
- * If the source IP later changes (e.g., Wi-Fi switch), rebind automatically.
- *
- * This is implemented at the raw UDP layer (rinfo inspection) so it works
- * regardless of MAVLink parse state.
- */
-mavSocket.on('message', (data, rinfo) => {
-    // Sprint 5: Dynamic endpoint detection from raw MAVLink header
-    // MAVLink v1 header: [0xFE, len, seq, sysid, compid, msgid, ...]
-    // MAVLink v2 header: [0xFD, len, incompat, compat, seq, sysid, compid, msgid_lo, msgid_mid, msgid_hi, ...]
-    // HEARTBEAT = msgid 0 from sysid 1
-    const isV1Heartbeat = data.length >= 6 && data[0] === 0xFE && data[3] === 1 && data[5] === 0;
-    const isV2Heartbeat = data.length >= 10 && data[0] === 0xFD && data[5] === 1 && data[7] === 0 && data[8] === 0 && data[9] === 0;
-
-    // Debug: log first few incoming packets during discovery to aid network troubleshooting
-    if (connectionState === ConnState.DISCOVERING && data.length >= 1) {
-        const magic = data[0] === 0xFE ? 'v1' : data[0] === 0xFD ? 'v2' : `0x${data[0].toString(16)}`;
-        console.log(`[UDP-DBG] Packet from ${rinfo.address}:${rinfo.port} | ${data.length}B | ${magic} | isHB=${isV1Heartbeat || isV2Heartbeat}`);
-    }
-
-    if (isV1Heartbeat || isV2Heartbeat) {
-        const sender = `${rinfo.address}:${rinfo.port}`;
-        const mavVer = isV1Heartbeat ? 'v1' : 'v2';
-
-        if (!droneEndpoint) {
-            // First discovery
-            droneEndpoint = { address: rinfo.address, port: rinfo.port };
-            transitionTo(ConnState.CONNECTED, `Drone discovered at ${sender} (MAVLink ${mavVer})`);
-            console.log(`[DISCOVERY] 🎯 Drone auto-discovered at ${sender} (MAVLink ${mavVer})`);
-            broadcastToWeb({ type: 'SYS_LOG', text: `🎯 Drone discovered at ${sender} (MAVLink ${mavVer})`, time: Date.now() });
-        } else if (droneEndpoint.address !== rinfo.address || droneEndpoint.port !== rinfo.port) {
-            // IP changed — rebind (network switch detected)
-            const oldTarget = `${droneEndpoint.address}:${droneEndpoint.port}`;
-            droneEndpoint = { address: rinfo.address, port: rinfo.port };
-            transitionTo(ConnState.CONNECTED, `Rebind: ${oldTarget} → ${sender}`);
-            console.log(`[DISCOVERY] 🔄 Drone endpoint rebind: ${oldTarget} → ${sender}`);
-            broadcastToWeb({ type: 'SYS_LOG', text: `🔄 Drone rebind: ${oldTarget} → ${sender}`, time: Date.now() });
-        } else if (connectionState !== ConnState.CONNECTED) {
-            // Same endpoint, but we were STALE — re-acquire
-            transitionTo(ConnState.CONNECTED, `Heartbeat re-acquired from ${sender}`);
-        }
-    }
-
+// Transport emits raw bytes — we handle MAVLink parsing here
+transport.on('data', (data, meta) => {
     // ── Dual-path parser: v1 → library, v2 → manual extraction ──
     // The mavlink npm library (v1.0.1) only supports MAVLink v1 (0xFE).
     // MAVLink v2 (0xFD) packets are parsed manually below.
@@ -190,8 +143,6 @@ mavSocket.on('message', (data, rinfo) => {
         }
     } else if (data[0] === 0xFD) {
         // v2: manual payload extraction
-        // Header: [0xFD, len, incompat, compat, seq, sysid, compid, msgid_lo, msgid_mid, msgid_hi]
-        // Payload starts at byte 10
         try {
             parseMAVLinkV2(data);
         } catch (e) {
@@ -206,39 +157,52 @@ mavSocket.on('message', (data, rinfo) => {
     }
 });
 
-mavSocket.on('error', (err) => {
-    console.error(`[UDP ERROR] ${err.message}`);
-    transitionTo(ConnState.STALE, `UDP error: ${err.message}`);
+transport.on('error', (err) => {
+    console.error(`[TRANSPORT ERROR] ${err.message}`);
 });
 
-// Bind locally so we can receive packets from any source
-mavSocket.bind(SITL_UDP_PORT, '0.0.0.0', () => {
-    // Enable SO_BROADCAST for discovery heartbeats
-    mavSocket.setBroadcast(true);
+// Transport-level endpoint resolution (drone address known)
+transport.on('endpoint-resolved', (endpoint) => {
+    const sender = `${endpoint.address}:${endpoint.port}`;
+    broadcastToWeb({ type: 'SYS_LOG', text: `🎯 Drone endpoint: ${sender}`, time: Date.now() });
 
-    const modeLabel = DISCOVERY_MODE === 'static'
-        ? `static → ${SITL_HOST}:${SITL_UDP_PORT}`
-        : `${DISCOVERY_MODE} mode (listening for drone HEARTBEAT)`;
-    console.log(`[UDP] Socket bound on 0.0.0.0:${SITL_UDP_PORT} | ${modeLabel}`);
+    // If we were STALE or DISCOVERING, transition to CONNECTED now that we
+    // have a resolved endpoint AND will expect heartbeats
+    if (connectionState !== ConnState.CONNECTED) {
+        transitionTo(ConnState.CONNECTED, `Endpoint resolved at ${sender}`);
+    }
+});
 
-    // Sprint 5: Smart heartbeat sender — broadcast during discovery, unicast when connected
+// Initialize transport
+transport.open({
+    port: SITL_UDP_PORT,
+    discoveryMode: DISCOVERY_MODE,
+    staticHost: SITL_HOST,
+    staticPort: SITL_UDP_PORT,
+}).then(() => {
+    // Smart heartbeat sender — broadcast during discovery, unicast when connected
     heartbeatIntervalId = setInterval(() => {
         if (!isMavlinkReady) return;
         mavSender.createMessage("HEARTBEAT", {
             type: 6, autopilot: 8, base_mode: 0, custom_mode: 0, system_status: 0, mavlink_version: 3
         }, (msg) => {
-            if (droneEndpoint) {
+            if (transport.isConnected) {
                 // Unicast to known drone
-                mavSocket.send(msg.buffer, droneEndpoint.port, droneEndpoint.address);
+                transport.write(msg.buffer);
             } else if (DISCOVERY_MODE !== 'static') {
                 // Broadcast to discover drone on the network
-                mavSocket.send(msg.buffer, SITL_UDP_PORT, DISCOVERY_BROADCAST_ADDR);
+                transport.broadcast(msg.buffer, SITL_UDP_PORT, DISCOVERY_BROADCAST_ADDR);
             }
         });
     }, 1000);
+}).catch((err) => {
+    console.error(`[FATAL] Transport failed to open: ${err.message}`);
+    process.exit(1);
 });
 
-// Sprint 5: Liveness check with state machine transitions
+// Application-level heartbeat liveness check (transport-agnostic)
+// This tracks whether the vehicle is sending HEARTBEAT messages,
+// separate from whether the transport endpoint is resolved.
 livenessIntervalId = setInterval(() => {
     if (connectionState === ConnState.CONNECTED && lastDroneHeartbeat > 0) {
         const elapsed = Date.now() - lastDroneHeartbeat;
@@ -246,25 +210,19 @@ livenessIntervalId = setInterval(() => {
             transitionTo(ConnState.STALE, `No heartbeat for ${Math.round(elapsed / 1000)}s`);
             broadcastToWeb({ type: 'SYS_LOG', text: '⚠️ Drone heartbeat lost — entering STALE state', time: Date.now() });
 
-            // In auto mode, clear endpoint to restart broadcast discovery
+            // In auto mode, clear transport endpoint to restart broadcast discovery
             if (DISCOVERY_MODE === 'auto') {
                 console.log('[DISCOVERY] Clearing cached endpoint — restarting broadcast probe');
-                droneEndpoint = null;
+                transport.clearEndpoint();
                 transitionTo(ConnState.DISCOVERING, 'Broadcast re-discovery initiated');
             }
         }
     }
 }, 2000);
 
-// Sprint 5: Dynamic writeMavlink — sends to discovered endpoint or warns if unknown
+// writeMavlink — delegates to transport.write()
 function writeMavlink(buffer, callback) {
-    if (!droneEndpoint) {
-        const msg = '[UDP] Cannot send: no drone endpoint discovered yet';
-        if (callback) callback(new Error(msg));
-        else console.warn(msg);
-        return;
-    }
-    mavSocket.send(buffer, droneEndpoint.port, droneEndpoint.address, callback);
+    transport.write(buffer, callback);
 }
 
 // ==========================================
@@ -1077,11 +1035,10 @@ function shutdown(signal) {
         console.log('[SYSTEM] Phase 2: No active WebSocket server.');
     }
 
-    // ── Phase 3: Close UDP socket ──────────────────────
-    try {
-        mavSocket.close();
-        console.log('[SYSTEM] Phase 3: UDP socket closed.');
-    } catch { /* already closed */ }
+    // ── Phase 3: Close transport ──────────────────────
+    transport.close().then(() => {
+        console.log('[SYSTEM] Phase 3: Transport closed.');
+    }).catch(() => { /* already closed */ });
 
     // ── Phase 4: Final exit ────────────────────────────
     // Allow a short delay for close frames to flush
