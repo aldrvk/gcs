@@ -74,7 +74,13 @@ let connectionState = ConnState.DISCOVERING;
 
 let telemetryState = {
     timestamp: Date.now(),
-    nav: { lat: 3.592105, lng: 98.674311, alt: 0.0, hdg: 0, spd: 0.0 },
+    nav: {
+        lat: 3.592105, lng: 98.674311, alt: 0.0, hdg: 0, spd: 0.0,
+        climb: 0.0, pitch: 0.0, roll: 0.0,
+        sats: 255,      // MAVLink spec sentinel: 255 = unknown / no fix
+        hdop: null,     // null = unknown / no fix (sentinel 65535 or missing)
+        fix_type: 0     // 0 = No GPS, 1 = No Fix
+    },
     sys: { bat_pct: 100, bat_vol: 16.8, link: 100 },
     state: { mode: "STANDBY", is_armed: false, alert: null }
 };
@@ -317,10 +323,40 @@ function parseMAVLinkV2(data) {
             }
             break;
 
+        case 24: // GPS_RAW_INT
+            // Payload layout: time_usec(u64@0), lat(i32@8), lon(i32@12), alt(i32@16),
+            //                 eph(u16@20), epv(u16@22), vel(u16@24), cog(u16@26),
+            //                 fix_type(u8@28), satellites_visible(u8@29)
+            // Note: MAVLink v2 zero-truncation can shorten payload if trailing fields are 0.
+            // Explicit bounds checking is performed per field. Truncated/missing fields
+            // preserve sentinels (sats: 255, hdop: null) rather than coercing to 0.
+            if (payload.length >= 22) {
+                const rawEph = payload.readUInt16LE(20);
+                telemetryState.nav.hdop = (rawEph === 65535 || rawEph === 0) ? null : Number((rawEph / 100).toFixed(1));
+            }
+            if (payload.length >= 29) {
+                telemetryState.nav.fix_type = payload[28];
+            }
+            if (payload.length >= 30) {
+                telemetryState.nav.sats = payload[29];
+            }
+            break;
+
+        case 30: // ATTITUDE
+            // Payload layout: time_boot_ms(u32@0), roll(f32@4), pitch(f32@8), yaw(f32@12), ...
+            if (payload.length >= 12) {
+                telemetryState.nav.roll = Number((payload.readFloatLE(4) * 57.2957795).toFixed(1));
+                telemetryState.nav.pitch = Number((payload.readFloatLE(8) * 57.2957795).toFixed(1));
+            }
+            break;
+
         case 74: // VFR_HUD
-            // Payload: airspeed(f32), groundspeed(f32), alt(f32), climb(f32), heading(i16), throttle(u16)
-            if (payload.length >= 20) {
+            // Payload layout: airspeed(f32@0), groundspeed(f32@4), alt(f32@8), climb(f32@12), heading(i16@16), throttle(u16@18)
+            if (payload.length >= 8) {
                 telemetryState.nav.spd = payload.readFloatLE(4); // groundspeed
+            }
+            if (payload.length >= 16) {
+                telemetryState.nav.climb = Number(payload.readFloatLE(12).toFixed(1)); // climb rate (m/s)
             }
             break;
 
@@ -414,8 +450,35 @@ mavReceiver.on('HEARTBEAT', (message, fields) => {
     telemetryState.state.mode = modeName;
 });
 
+mavReceiver.on('GPS_RAW_INT', (message, fields) => {
+    if (fields.satellites_visible !== undefined) {
+        telemetryState.nav.sats = fields.satellites_visible;
+    }
+    if (fields.eph !== undefined) {
+        const rawEph = fields.eph;
+        telemetryState.nav.hdop = (rawEph === 65535 || rawEph === 0) ? null : Number((rawEph / 100).toFixed(1));
+    }
+    if (fields.fix_type !== undefined) {
+        telemetryState.nav.fix_type = fields.fix_type;
+    }
+});
+
+mavReceiver.on('ATTITUDE', (message, fields) => {
+    if (fields.roll !== undefined) {
+        telemetryState.nav.roll = Number((fields.roll * 57.2957795).toFixed(1));
+    }
+    if (fields.pitch !== undefined) {
+        telemetryState.nav.pitch = Number((fields.pitch * 57.2957795).toFixed(1));
+    }
+});
+
 mavReceiver.on('VFR_HUD', (message, fields) => {
-    telemetryState.nav.spd = fields.groundspeed || 0;
+    if (fields.groundspeed !== undefined) {
+        telemetryState.nav.spd = fields.groundspeed || 0;
+    }
+    if (fields.climb !== undefined) {
+        telemetryState.nav.climb = Number(fields.climb.toFixed(1));
+    }
 });
 
 mavReceiver.on('STATUSTEXT', (message, fields) => {
