@@ -19,7 +19,7 @@ set -euo pipefail
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 VEHICLE="ArduCopter"
-FRAME=""                          # Empty = SITL built-in physics (no Gazebo needed)
+FRAME="gazebo-iris"                          # Empty = SITL built-in physics (no Gazebo needed)
 OUT_PORT="14550"
 USE_BROADCAST=false
 EXTRA_ARGS=""
