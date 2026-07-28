@@ -14,6 +14,15 @@
  *   - Heartbeat liveness / staleness (that's application-layer in server.js)
  *   - Heartbeat message construction (server.js owns the MAVLink sender)
  *
+ * KNOWN LAYERING COMPROMISE: This transport inspects raw MAVLink v1/v2
+ * header bytes (magic, sysid, msgid) to identify HEARTBEAT packets for
+ * auto-discovery. This means UdpTransport has baked-in MAVLink protocol
+ * knowledge — it is NOT fully protocol-agnostic. This is intentional:
+ * UDP auto-discovery requires identifying the vehicle before the MAVLink
+ * parser in server.js has a chance to process the packet. Future transports
+ * (serial, TCP, MQTT) will NOT need this because their endpoint is known
+ * at connection time (port open, socket connect, broker subscribe).
+ *
  * Config shape (passed to open()):
  *   {
  *     port: number,              // Local UDP port to bind (default 14550)
@@ -33,6 +42,9 @@ class UdpTransport extends MavlinkTransport {
     this._endpoint = null;  // { address, port } or null
     this._config = null;
     this._closed = false;
+    // Rate-limited debug logging for non-matching packets during discovery
+    this._lastDiscoveryDebugTime = 0;
+    this._discoveryDebugCount = 0;
   }
 
   /**
@@ -109,20 +121,58 @@ class UdpTransport extends MavlinkTransport {
   /**
    * Inspect raw MAVLink bytes for HEARTBEAT from sysid 1.
    * If found, update the cached endpoint and emit 'endpoint-resolved'.
+   *
+   * KNOWN LAYERING COMPROMISE: This method reads raw MAVLink header bytes
+   * (magic 0xFE/0xFD, sysid at offset 3/5, msgid at offset 5/7-9) to
+   * identify HEARTBEAT packets without a full MAVLink parser. See module
+   * JSDoc for rationale.
+   *
    * @private
    */
   _handleDiscovery(data, rinfo) {
     if (this._config.discoveryMode === 'static') return;
+    if (data.length < 6) return; // Too short for any MAVLink frame
 
-    // MAVLink v1: [0xFE, len, seq, sysid, compid, msgid, ...]
-    const isV1Heartbeat = data.length >= 6 && data[0] === 0xFE && data[3] === 1 && data[5] === 0;
-    // MAVLink v2: [0xFD, len, incompat, compat, seq, sysid, compid, msgid_lo, msgid_mid, msgid_hi, ...]
-    const isV2Heartbeat = data.length >= 10 && data[0] === 0xFD && data[5] === 1 && data[7] === 0 && data[8] === 0 && data[9] === 0;
+    const magic = data[0];
+    let sysid, msgid, mavVer;
 
-    if (!isV1Heartbeat && !isV2Heartbeat) return;
+    if (magic === 0xFE && data.length >= 6) {
+      // MAVLink v1: [0xFE, len, seq, sysid, compid, msgid, ...]
+      sysid = data[3];
+      msgid = data[5];
+      mavVer = 'v1';
+    } else if (magic === 0xFD && data.length >= 10) {
+      // MAVLink v2: [0xFD, len, incompat, compat, seq, sysid, compid, msgid_lo, msgid_mid, msgid_hi, ...]
+      sysid = data[5];
+      msgid = data[7] | (data[8] << 8) | (data[9] << 16);
+      mavVer = 'v2';
+    } else {
+      // Not a recognized MAVLink frame — skip silently
+      return;
+    }
 
+    // Ignore our own outbound packets (GCS sysid 254/255)
+    if (sysid === 254 || sysid === 255) return;
+
+    const isHeartbeat = (sysid === 1 && msgid === 0);
+
+    if (!isHeartbeat) {
+      // Debug: log non-matching packets during discovery so we can diagnose
+      // if HEARTBEAT detection is failing (rate-limited to once per 5s)
+      if (!this._endpoint) {
+        this._discoveryDebugCount++;
+        const now = Date.now();
+        if (now - this._lastDiscoveryDebugTime > 5000) {
+          console.log(`[DISCOVERY-DBG] ${this._discoveryDebugCount} non-HB packet(s) in last ${Math.round((now - this._lastDiscoveryDebugTime) / 1000)}s | last: ${rinfo.address}:${rinfo.port} ${mavVer} sysid=${sysid} msgid=${msgid} len=${data.length}`);
+          this._lastDiscoveryDebugTime = now;
+          this._discoveryDebugCount = 0;
+        }
+      }
+      return;
+    }
+
+    // Matched: HEARTBEAT from sysid 1
     const sender = `${rinfo.address}:${rinfo.port}`;
-    const mavVer = isV1Heartbeat ? 'v1' : 'v2';
 
     if (!this._endpoint) {
       // First discovery

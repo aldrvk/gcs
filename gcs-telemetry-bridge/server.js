@@ -56,8 +56,14 @@ const ALLOWED_MODES = new Set(Object.values(COPTER_MODES));
 // STATE
 // ==========================================
 let isMavlinkReady = false;
-let isDroneConnected = false;
 let lastDroneHeartbeat = 0; // C-04: Timestamp of last drone heartbeat for liveness tracking
+
+// isDroneConnected: derived from transport endpoint resolution AND application-
+// level heartbeat liveness. Both must be true for commands to be sent.
+// NOT a separately-tracked flag — always reflects the current authoritative state.
+function isDroneConnected() {
+    return transport.isConnected && connectionState === ConnState.CONNECTED;
+}
 
 // Connection state machine (application-level liveness)
 // DISCOVERING → CONNECTED → STALE → DISCOVERING (cycle)
@@ -95,9 +101,6 @@ function transitionTo(newState, reason) {
     connectionState = newState;
     console.log(`[CONN] ${prev} → ${newState} | ${reason}`);
     broadcastToWeb({ type: 'CONN_STATE', state: newState, reason, time: Date.now() });
-
-    // Sync legacy flags
-    isDroneConnected = (newState === ConnState.CONNECTED);
 }
 
 // ==========================================
@@ -534,7 +537,7 @@ function broadcastToWeb(payload) {
 // COMMAND_LONG
 // ==========================================
 function executeMavlinkCommand(commandId, params = []) {
-    if (!isMavlinkReady || !isDroneConnected) return false;
+    if (!isMavlinkReady || !isDroneConnected()) return false;
     console.log(`[CMD] COMMAND_LONG id=${commandId}`);
     mavSender.createMessage("COMMAND_LONG", {
         target_system: 1, target_component: 1,
@@ -556,7 +559,7 @@ function executeMavlinkCommand(commandId, params = []) {
 // SET_MODE
 // ==========================================
 function setFlightMode(modeName) {
-    if (!isMavlinkReady || !isDroneConnected) return;
+    if (!isMavlinkReady || !isDroneConnected()) return;
     const modeNum = MODE_NAME_TO_NUM[modeName];
     if (modeNum === undefined) { console.error(`[MODE] Unknown: ${modeName}`); return; }
     const baseMode = 1 | (telemetryState.state.is_armed ? 128 : 0);
@@ -589,7 +592,7 @@ function sendMissionItem(seq) {
 // UPLOAD MISSION
 // ==========================================
 function uploadMission(waypoints) {
-    if (!isMavlinkReady || !isDroneConnected) return;
+    if (!isMavlinkReady || !isDroneConnected()) return;
 
     const items = [];
 
@@ -717,7 +720,7 @@ async function executeFullTakeoff(alt) {
         return;
     }
 
-    if (!isMavlinkReady || !isDroneConnected) {
+    if (!isMavlinkReady || !isDroneConnected()) {
         broadcastToWeb({ type: 'TAKEOFF_RESULT', success: false, message: 'Takeoff rejected: no drone connection', time: Date.now() });
         broadcastToWeb({ type: 'SYS_LOG', text: '❌ Takeoff rejected: no drone connection', time: Date.now() });
         return;
