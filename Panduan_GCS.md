@@ -72,34 +72,28 @@ npm install
 
 ### Langkah 2: Konfigurasi Token Autentikasi
 
-Sistem GCS menggunakan **token autentikasi bersama (shared secret)** antara backend dan frontend. Token ini **wajib** dikonfigurasi sebelum menjalankan sistem.
+Sistem GCS menggunakan **autentikasi JWT berbasis PIN**. Konfigurasikan backend `.env`:
 
 #### Backend (`gcs-telemetry-bridge`):
 ```bash
 cd gcs-telemetry-bridge
 cp .env.example .env
 ```
-Edit file `.env` dan ubah nilai `GCS_AUTH_TOKEN`:
+Edit file `.env` dan ubah nilai `JWT_SECRET` dan `LOGIN_PIN`:
 ```env
-SITL_HOST=192.168.252.2
+DISCOVERY_MODE=auto
 SITL_UDP_PORT=14550
 WS_PORT=8080
 TRANSMISSION_RATE=100
-GCS_AUTH_TOKEN=rahasia-token-anda-disini
+JWT_SECRET=KunciRahasiaGCS123
+LOGIN_PIN=123456
 ```
 
 #### Frontend (`gcs-web-client`):
-```bash
-cd gcs-web-client
-cp .env.example .env
-```
-Edit file `.env` dan pastikan token **sama persis** dengan backend:
-```env
-VITE_GCS_AUTH_TOKEN=rahasia-token-anda-disini
-```
+Frontend **tidak memerlukan konfigurasi autentikasi** — autentikasi dilakukan saat runtime melalui layar login PIN.
 
 > [!IMPORTANT]
-> Nilai `GCS_AUTH_TOKEN` di backend **HARUS** sama dengan `VITE_GCS_AUTH_TOKEN` di frontend. Jika berbeda, koneksi WebSocket akan ditolak dengan error `4001 Unauthorized`.
+> Jika `JWT_SECRET` tidak diatur, secret acak akan dibuat setiap server restart (semua sesi sebelumnya menjadi invalid).
 
 > [!WARNING]
 > Jangan pernah commit file `.env` ke Git! File ini sudah terdaftar di `.gitignore`.
@@ -123,15 +117,15 @@ node server.js
 **Tanda berhasil:**
 ```
 [GCS BRIDGE] Starting...
-→ SITL: 192.168.252.2:14550 | WS: ws://0.0.0.0:8080
-→ Auth: Token required (connect with ?token=<secret>)
+→ Mode: AUTO | UDP: 0.0.0.0:14550 | Broadcast: 255.255.255.255
+→ WS: ws://0.0.0.0:8080 | Auth: JWT (PIN login, 24h expiry)
 [MAVLINK] Receiver ready.
 [MAVLINK] Sender ready (sysid=254, compid=190).
-[UDP] Receiving data from 192.168.252.2:xxxxx
+[DISCOVERY] 🎯 Drone auto-discovered at ...
 ```
 
-> [!CAUTION]
-> Jika muncul `[FATAL] GCS_AUTH_TOKEN environment variable is not set`, berarti file `.env` belum dikonfigurasi. Lihat **Langkah 2**.
+> [!TIP]
+> Login PIN default adalah `123456`. Ubah nilai `LOGIN_PIN` di `.env` untuk keamanan.
 
 #### Terminal 3 — Menjalankan Web Dashboard
 ```bash
@@ -254,17 +248,18 @@ Dashboard GCS dirancang dengan prinsip **Human-Computer Interaction (HCI)** ting
 
 | Variable | Default | Deskripsi |
 |----------|---------|-----------|
-| `SITL_HOST` | `192.168.252.2` | IP mesin virtual SITL |
+| `DISCOVERY_MODE` | `auto` | `auto`, `static`, atau `broadcast` — cara bridge menemukan drone |
+| `SITL_HOST` | — | IP mesin virtual SITL (hanya jika `DISCOVERY_MODE=static`) |
 | `SITL_UDP_PORT` | `14550` | Port UDP MAVLink di SITL |
 | `WS_PORT` | `8080` | Port WebSocket server |
 | `TRANSMISSION_RATE` | `100` | Interval broadcast telemetri dalam ms (100 = 10Hz) |
-| `GCS_AUTH_TOKEN` | *(wajib)* | Token autentikasi bersama |
+| `STALE_TIMEOUT_MS` | `5000` | Timeout heartbeat sebelum status STALE (ms) |
+| `JWT_SECRET` | *(auto-generated)* | Secret key untuk signing JWT. Set nilai tetap agar sesi bertahan saat restart |
+| `LOGIN_PIN` | `123456` | PIN yang diperlukan untuk login melalui layar autentikasi |
 
 ### Environment Variables — Frontend (`gcs-web-client/.env`)
 
-| Variable | Default | Deskripsi |
-|----------|---------|-----------|
-| `VITE_GCS_AUTH_TOKEN` | *(wajib)* | Token autentikasi — harus sama dengan `GCS_AUTH_TOKEN` backend |
+Tidak diperlukan variabel environment. Autentikasi dilakukan saat runtime melalui layar login PIN.
 
 ---
 
@@ -272,8 +267,9 @@ Dashboard GCS dirancang dengan prinsip **Human-Computer Interaction (HCI)** ting
 
 | Masalah | Solusi |
 |---------|--------|
-| `[FATAL] GCS_AUTH_TOKEN not set` | Buat file `.env` di `gcs-telemetry-bridge/` dengan `GCS_AUTH_TOKEN=<token>` |
-| Dashboard stuck di "Telemetry Stream Lost" | Pastikan Bridge sudah running. Cek token frontend = token backend. |
+| Layar login menampilkan "Bridge unreachable" | Pastikan telemetry bridge sudah running (`node server.js`). Cek port `WS_PORT` (default 8080). |
+| Layar login menampilkan "Authentication failed" | Pastikan PIN yang dimasukkan sesuai dengan `LOGIN_PIN` di `.env` backend (default: `123456`). |
+| Dashboard stuck di "Telemetry Stream Lost" | Pastikan Bridge sudah running dan drone terdeteksi (cek log `[DISCOVERY]`). |
 | SITL tidak mengirim data | Cek IP VM: `multipass info drone-sitl`. Pastikan `--out=udpin:0.0.0.0:14550` ada. |
 | ARM ditolak | Cek Vehicle Console. Biasanya GPS belum lock atau pre-arm check gagal. Tunggu 30 detik. |
 | Tombol tidak merespons | Cek indikator koneksi di kanan atas. Hijau = terhubung. Merah = terputus. |

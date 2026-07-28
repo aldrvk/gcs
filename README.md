@@ -26,7 +26,7 @@ GCS is a **hardware-agnostic, protocol-native** ground control station that prov
 | 🛩️ **Real-Time Telemetry** | 10Hz position, altitude, speed, heading, battery, and signal streaming |
 | 🎮 **Flight Control** | ARM, DISARM, TAKEOFF, LAND, RTL, and mode switching (GUIDED, AUTO, LOITER) |
 | 🗺️ **Mission Planning** | Visual waypoint placement on map with per-waypoint altitude editing + MAVLink mission upload |
-| 🔒 **Authenticated** | Shared-token authentication on WebSocket connections |
+| 🔒 **Authenticated** | PIN-based JWT authentication on WebSocket connections |
 | 🌓 **Dark/Light Theme** | Glassmorphism HUD design with full dark mode support |
 | 🛡️ **Fail-Safe UI** | Auto-reconnect, link-lost overlay, connection-aware controls, React Error Boundary |
 | 📡 **Flight Trail** | Real-time breadcrumb trail recording on the map |
@@ -101,21 +101,17 @@ npm install
 
 ### 2. Configure Authentication
 
-Both backend and frontend share an authentication token. **This is mandatory.**
+The backend uses **JWT authentication** with a PIN-based login. Configure the backend `.env`:
 
 ```bash
-# Backend
 cd gcs-telemetry-bridge
 cp .env.example .env
-# Edit .env → set GCS_AUTH_TOKEN=your-secret-token
-
-# Frontend
-cd ../gcs-web-client
-cp .env.example .env
-# Edit .env → set VITE_GCS_AUTH_TOKEN=your-secret-token  (same value!)
+# Edit .env → set JWT_SECRET and LOGIN_PIN
 ```
 
-> ⚠️ Both tokens **must match exactly**. The backend will refuse to start without a token.
+The frontend does **not** require any auth environment variables — it authenticates at runtime via the login screen.
+
+> ⚠️ If `JWT_SECRET` is not set, a random secret is generated each startup (all sessions invalidated on restart).
 
 ### 3. Launch (3 Terminals)
 
@@ -189,17 +185,18 @@ npm run dev
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `SITL_HOST` | `192.168.252.2` | No | IP address of the SITL/vehicle |
+| `DISCOVERY_MODE` | `auto` | No | `auto`, `static`, or `broadcast` — how the bridge finds the drone |
+| `SITL_HOST` | — | Only if `static` | IP address of the SITL/vehicle |
 | `SITL_UDP_PORT` | `14550` | No | MAVLink UDP port |
 | `WS_PORT` | `8080` | No | WebSocket server port |
 | `TRANSMISSION_RATE` | `100` | No | Telemetry broadcast interval in ms (100 = 10Hz) |
-| `GCS_AUTH_TOKEN` | — | **Yes** | Shared authentication token |
+| `STALE_TIMEOUT_MS` | `5000` | No | Heartbeat timeout before STALE state (ms) |
+| `JWT_SECRET` | *(auto-generated)* | No | Secret key for signing JWTs. Set a fixed value to persist sessions across restarts |
+| `LOGIN_PIN` | `123456` | No | PIN required to authenticate via the login screen |
 
 ### Frontend Environment Variables (`gcs-web-client/.env`)
 
-| Variable | Default | Required | Description |
-|----------|---------|----------|-------------|
-| `VITE_GCS_AUTH_TOKEN` | — | **Yes** | Must match `GCS_AUTH_TOKEN` on the backend |
+No environment variables are required. Authentication is handled at runtime via the PIN login screen.
 
 ---
 
@@ -219,7 +216,7 @@ npm run dev
 
 | Feature | Layer | Description |
 |---------|-------|-------------|
-| Token Auth | Backend | WebSocket connections rejected without valid token |
+| JWT Auth | Backend | WebSocket connections rejected without a valid JWT (issued via PIN login at `/api/login`) |
 | Input Validation | Backend | Altitude (2-120m), mode whitelist, lat/lng bounds check |
 | Link Lost Overlay | Frontend | Full-screen modal + disabled controls on WS disconnect |
 | Auto-Reconnect | Frontend | Reconnects every 2 seconds on connection loss |
@@ -287,8 +284,8 @@ npm run dev
 
 | Problem | Solution |
 |---------|----------|
-| `[FATAL] GCS_AUTH_TOKEN not set` | Create `.env` file in `gcs-telemetry-bridge/` with `GCS_AUTH_TOKEN=<token>` |
-| Dashboard stuck on "Telemetry Stream Lost" | Verify Bridge is running. Check that frontend token matches backend token. |
+| Login screen shows "Bridge unreachable" | Verify the telemetry bridge is running (`node server.js`). Check that `WS_PORT` matches (default 8080). |
+| Login screen shows "Authentication failed" | Verify the PIN entered matches `LOGIN_PIN` in the bridge `.env` (default: `123456`). |
 | SITL not sending data | Check VM IP: `multipass info drone-sitl`. Ensure `--out=udpin:0.0.0.0:14550` flag is present. |
 | ARM rejected | Check Vehicle Console. Usually GPS not locked or pre-arm checks failing. Wait 30s after SITL starts. |
 | Map tiles not loading | Requires internet for CARTO tiles. Consider offline tile bundles for field use. |

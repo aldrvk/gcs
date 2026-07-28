@@ -16,7 +16,7 @@
 ```bash
 npm install
 cp .env.example .env
-# Edit .env → set GCS_AUTH_TOKEN
+# Edit .env → set JWT_SECRET and LOGIN_PIN
 node server.js
 ```
 
@@ -24,11 +24,14 @@ node server.js
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `SITL_HOST` | `192.168.252.2` | No | IP of SITL / vehicle |
+| `DISCOVERY_MODE` | `auto` | No | `auto`, `static`, or `broadcast` — how the bridge finds the drone |
+| `SITL_HOST` | — | Only if `static` | IP of SITL / vehicle |
 | `SITL_UDP_PORT` | `14550` | No | MAVLink UDP port |
 | `WS_PORT` | `8080` | No | WebSocket server port |
 | `TRANSMISSION_RATE` | `100` | No | Broadcast interval in ms |
-| `GCS_AUTH_TOKEN` | — | **Yes** | Shared auth token (server exits without it) |
+| `STALE_TIMEOUT_MS` | `5000` | No | Heartbeat timeout before STALE state (ms) |
+| `JWT_SECRET` | *(auto-generated)* | No | Secret key for signing JWTs. Set a fixed value to persist sessions across restarts |
+| `LOGIN_PIN` | `123456` | No | PIN required to authenticate via the login screen |
 
 ## MAVLink Messages Handled
 
@@ -59,12 +62,12 @@ node server.js
 
 ## WebSocket Authentication
 
-Clients must connect with a `?token=` query parameter:
-```
-ws://localhost:8080?token=your-secret-token
-```
+Clients authenticate via a two-step flow:
 
-Unauthorized connections are rejected with WebSocket close code `4001`.
+1. **Login**: `POST /api/login` with `{ "pin": "<LOGIN_PIN>" }` → receives a JWT
+2. **Connect**: `ws://localhost:8080?token=<jwt>` — the JWT is verified on WebSocket upgrade
+
+Unauthorized connections are rejected with HTTP 401 during the WebSocket handshake.
 
 ## Safety Features
 
