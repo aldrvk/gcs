@@ -1,277 +1,117 @@
-# 🛸 Buku Panduan Ground Control Station (GCS)
+# 🛸 Buku Panduan Operator Ground Control Station (GCS)
+## Fleet Control VTOL GCS
 
-Selamat datang di sistem **Web-Based Ground Control Station (GCS)**. Panduan komprehensif ini ditujukan bagi arsitek sistem dan operator penerbangan untuk memahami, menjalankan, dan mengoperasikan GCS dengan aman.
-
----
-
-## 1. Arsitektur Sistem
-
-Sistem GCS beroperasi dengan arsitektur tiga lapis (*Three-Tier Architecture*):
-
-```
-┌──────────────┐     UDP/14550      ┌────────────────────┐     WS/8080       ┌──────────────┐
-│  Drone/SITL  │ ◄────────────────► │  Telemetry Bridge  │ ◄───────────────► │  Web Client   │
-│  (ArduPilot) │   MAVLink Binary   │    (Node.js)       │   JSON over WS    │  (React)      │
-└──────────────┘                    └────────────────────┘                    └──────────────┘
-```
-
-1. **Drone / SITL (Software In The Loop):** Firmware ArduCopter berjalan di dalam mesin virtual (Multipass Ubuntu). Ini adalah otak drone yang menyimulasikan fisika dan sensor.
-2. **Telemetry Bridge (`gcs-telemetry-bridge`):** Layanan perantara Node.js yang menerjemahkan protokol MAVLink (UDP) dari drone menjadi pesan WebSocket (JSON) yang ringan untuk Web Client. Dilengkapi autentikasi token.
-3. **Web Client (`gcs-web-client`):** Antarmuka pengguna (Dashboard) berbasis React + Leaflet tempat operator memantau telemetri real-time dan memberikan perintah.
+Selamat datang di Buku Panduan Resmi Operasional Ground Control Station (GCS) untuk wahana VTOL UAV modular TD. Buku panduan ini disusun khusus untuk operator penerbangan darat, komandan misi, dan teknisi sistem untuk mengoperasikan stasiun kendali berbasis web dengan aman dan terstandarisasi.
 
 ---
 
-## 2. Struktur Direktori
+## BAB 1: Petunjuk Awal & Antarmuka Dasbor (Getting Started)
 
-```
-gcs/
-├── ARCHITECTURE.md              ← Dokumen arsitektur teknis
-├── Panduan_GCS.md               ← Panduan ini
-├── README.md                    ← Dokumentasi utama (English)
-│
-├── gcs-telemetry-bridge/        ← Backend: MAVLink ↔ WebSocket bridge
-│   ├── .env.example             ← Template konfigurasi environment
-│   ├── server.js                ← Server utama
-│   ├── package.json             ← Dependencies (mavlink, ws)
-│   ├── index.html               ← Debug viewer telemetri mentah
-│   └── test-ws.js               ← Skrip pengujian integrasi
-│
-└── gcs-web-client/              ← Frontend: React + Vite dashboard
-    ├── .env.example             ← Template konfigurasi environment
-    ├── src/
-    │   ├── main.jsx             ← Entry point + Error Boundary
-    │   ├── Dashboard.jsx        ← Komponen utama GCS
-    │   └── index.css            ← Styling global + Tailwind
-    ├── mock-server.mjs          ← Mock server untuk pengembangan UI
-    ├── vite.config.js           ← Konfigurasi Vite
-    └── package.json             ← Dependencies (react, leaflet, dll.)
-```
+### 1.1 Prosedur Masuk Sistem (Login Flow)
+1. Akses alamat web GCS melalui peramban (default: `http://localhost:5173`).
+2. Masukkan PIN Keamanan Operator 6-digit (default: `123456`).
+3. Sistem akan memverifikasi PIN dan menerbitkan enkripsi kunci token JWT. Setelah terverifikasi, dasbor navigasi utama akan terbuka otomatis.
+
+### 1.2 Tur Tata Letak Dasbor (Layout Tour)
+Dasbor GCS mengusung desain *Floating Glassmorphism HUD* di atas peta digital interaktif *full-screen*:
+- **Top Bar (Panel Atas)**: Menampilkan identitas sistem, tombol beralih tab modul (`CONTROL`, `SAR POD`, `LOGISTICS`, `COMM RELAY`), indikator status Mode Terbang (`GUIDED`, `AUTO`, `LOITER`, dll.), badge `ARMED` / `DISARMED`, tombol aksi kritis `⚡ ARM DRONE`, switch tema Terang/Gelap, dan jam sistem.
+- **Side Panel Kiri (Navigasi Telemetri)**: Menampilkan indikator Ketinggian (*Altitude* m AGL), Kecepatan (*Speed* m/s), Orientasi Horizon Pitch/Roll & Kompas Heading, serta Status GPS (Fix Type, Jumlah Satelit, HDOP).
+- **Side Panel Kanan (Kesehatan Sistem & Kontrol Terbang)**: Menampilkan persentase Baterai & Tegangan (V), Kekuatan Sinyal Data Link (%), serta tombol perintah penerbangan (`TAKEOFF`, `GUIDED`, `AUTO`, `LOITER`, `RETURN TO LAUNCH`, `LAND NOW`).
+- **Panel Bawah (Log Terminal & Koordinat)**: Menampilkan koordinat GPS Latitude/Longitude presisi, konsol log aktivitas wahana (*Vehicle Console*), serta toggle perencanaan misi (`PLAN MISSION`).
 
 ---
 
-## 3. Persiapan & Menjalankan GCS
+## BAB 2: Memahami Panel Mode Terbang (Flight Mode Panel)
 
-### Prasyarat
+### 2.1 Mode Otonom & Posisi (Dapat Dikendalikan dari Web GCS)
+- **GUIDED**: Mode navigasi otonom berbasis perintah titik target langsung dari GCS.
+- **AUTO**: Mode penerbangan otomatis penuh mengikuti urutan waypoint yang telah diunggah melalui *Mission Planner*.
+- **LOITER**: Mode menahan posisi 3D (ketinggian, koordinat GPS, dan arah sudut) secara otomatis di udara. Mode ini digunakan untuk menghentikan pergerakan drone secara instan tanpa menurunkan ketinggian.
+- **RETURN TO LAUNCH (RTL)**: Mode keselamatan untuk mengembalikan wahana secara otomatis ke titik awal lepas landas (*Home Location*) dan melakukan pendaratan vertikal.
+- **LAND NOW**: Mode pendaratan darurat langsung secara vertikal di posisi koordinat drone saat ini.
 
-- **Node.js** ≥ 18
-- **npm** (bawaan Node.js)
-- **Multipass** (untuk menjalankan SITL)
-- VM `drone-sitl` sudah di-setup dengan ArduPilot
+### 2.2 Mode Manual RC (Status Read-Only / Hanya Baca)
+Indikator mode manual seperti **STABILIZE**, **ALT_HOLD**, **ACRO**, **SPORT**, **DRIFT**, dan **FLIP** ditandai dengan ikon gembok **RC ONLY** dan tidak dapat diklik dari web GCS. 
 
-### Langkah 1: Install Dependencies (Pertama Kali Saja)
-
-```bash
-# Backend
-cd gcs-telemetry-bridge
-npm install
-
-# Frontend
-cd ../gcs-web-client
-npm install
-```
-
-### Langkah 2: Konfigurasi Token Autentikasi
-
-Sistem GCS menggunakan **autentikasi JWT berbasis PIN**. Konfigurasikan backend `.env`:
-
-#### Backend (`gcs-telemetry-bridge`):
-```bash
-cd gcs-telemetry-bridge
-cp .env.example .env
-```
-Edit file `.env` dan ubah nilai `JWT_SECRET` dan `LOGIN_PIN`:
-```env
-DISCOVERY_MODE=auto
-SITL_UDP_PORT=14550
-WS_PORT=8080
-TRANSMISSION_RATE=100
-JWT_SECRET=KunciRahasiaGCS123
-LOGIN_PIN=123456
-```
-
-#### Frontend (`gcs-web-client`):
-Frontend **tidak memerlukan konfigurasi autentikasi** — autentikasi dilakukan saat runtime melalui layar login PIN.
-
-> [!IMPORTANT]
-> Jika `JWT_SECRET` tidak diatur, secret acak akan dibuat setiap server restart (semua sesi sebelumnya menjadi invalid).
-
-> [!WARNING]
-> Jangan pernah commit file `.env` ke Git! File ini sudah terdaftar di `.gitignore`.
-
-### Langkah 3: Menjalankan Sistem (3 Terminal)
-
-> [!IMPORTANT]
-> **Urutan Eksekusi:** Selalu jalankan **Drone (SITL)** → **Telemetry Bridge** → **Web Client**.
-
-#### Terminal 1 — Menghidupkan Drone (SITL)
-```bash
-multipass exec drone-sitl -- bash -c "export PATH=\$PATH:/home/ubuntu/.local/bin && cd ~/ardupilot/ArduCopter && python3 ~/ardupilot/Tools/autotest/sim_vehicle.py -v ArduCopter --no-rebuild -P SERIAL0_PROTOCOL=1 --out=udpin:0.0.0.0:14550"
-```
-Tunggu hingga muncul pesan `APM: EKF3 IMU0 is using GPS` (artinya GPS sudah siap).
-
-#### Terminal 2 — Menghidupkan Telemetry Bridge
-```bash
-cd gcs-telemetry-bridge
-node server.js
-```
-**Tanda berhasil:**
-```
-[GCS BRIDGE] Starting...
-→ Mode: AUTO | UDP: 0.0.0.0:14550 | Broadcast: 255.255.255.255
-→ WS: ws://0.0.0.0:8080 | Auth: JWT (PIN login, 24h expiry)
-[MAVLINK] Receiver ready.
-[MAVLINK] Sender ready (sysid=254, compid=190).
-[DISCOVERY] 🎯 Drone auto-discovered at ...
-```
-
-> [!TIP]
-> Login PIN default adalah `123456`. Ubah nilai `LOGIN_PIN` di `.env` untuk keamanan.
-
-#### Terminal 3 — Menjalankan Web Dashboard
-```bash
-cd gcs-web-client
-npm run dev
-```
-Buka browser di alamat yang tertera (biasanya `http://localhost:5173/`).
-
-### Mode Pengembangan (Tanpa Drone)
-
-Jika Anda ingin mengembangkan UI tanpa menjalankan SITL dan Telemetry Bridge, gunakan mock server:
-```bash
-cd gcs-web-client
-node mock-server.mjs
-```
-Kemudian di terminal lain:
-```bash
-npm run dev
-```
-Mock server akan mengirim data telemetri simulasi di `ws://localhost:8080` (10Hz).
-
-> [!NOTE]
-> Mock server **tidak memerlukan** token autentikasi. Ini hanya untuk pengembangan UI.
+> **Penjelasan Operasional**: Mode-mode ini membutuhkan kendali stik fisik langsung dari *remote control* (RC transmitter) pilot di lapangan untuk menjaga kestabilan aerodinamis. Web GCS menampilkan status ini secara real-time untuk memberikan *situational awareness* penuh kepada operator dasbor saat pilot fisik mengambil alih kendali (*manual override*).
 
 ---
 
-## 4. Pemahaman Antarmuka Pengguna (UI)
+## BAB 3: Mengoperasikan Modul SAR (SAR Pod Operation)
 
-Dashboard GCS dirancang dengan prinsip **Human-Computer Interaction (HCI)** tingkat lanjut — full-screen map dengan floating glass-panel HUD overlay.
+Modul SAR (*Search and Rescue*) difungsikan untuk misi pemantauan udara, pencarian korban bencana, dan pemetaan area terisolasi.
 
-### Top Bar (Panel Atas)
-| Elemen | Fungsi |
-|--------|--------|
-| **Flight Mode Badge** | Menampilkan mode penerbangan aktif (`STABILIZE`, `GUIDED`, `AUTO`, `RTL`, dll.) dengan warna kontekstual |
-| **Arm Status Badge** | Indikator hijau `ARMED` atau abu-abu `DISARMED` |
-| **Tombol ARM/DISARM** | Tombol dinamis. Merah **"⚡ ARM DRONE"** saat disarmed, oranye **"⚡ DISARM DRONE"** saat armed |
-| **Clock & Connection** | Jam real-time dari server + indikator koneksi (hijau = terhubung) |
-| **Theme Toggle** | Beralih antara Mode Terang ☀️ dan Mode Gelap 🌙 |
+### 3.1 Layar Video Live Stream & Analisis YOLO CV
+- **Panel Video**: Menampilkan *live feed* kamera udara resolusi tinggi 1080P dari wahana. Badge hijau `LIVE 1080P` menandakan aliran video aktif.
+- **Overlay Deteksi Korban**: Hasil komputasi *Computer Vision* (YOLO) dari komputer pendamping (*companion computer*) di atas drone secara otomatis menggambar kotak pembatas (*bounding box*) hijau/amber di atas objek manusia yang terdeteksi (contoh: `PERSON #1 (94%)`) lengkap dengan koordinat GPS presisi.
 
-### Peta Operasional (Tengah)
-- **Ikon Drone**: Berputar presisi mengikuti heading sebenarnya
-- **Jejak Penerbangan**: Garis putus-putus yang merekam lintasan drone (maks. 500 titik)
-- **Waypoint Markers**: Titik misi berwarna amber saat dalam mode perencanaan
-- **Follow/Free Cam**: Tombol toggle untuk mengikuti drone atau eksplorasi peta bebas
+### 3.2 Panel Koordinat Korban (Victim Coordinates)
+- Daftar korban di sebelah kanan panel video menampilkan urutan korban terdeteksi beserta koordinat Latitude/Longitude dan tingkat kepastian (*confidence score*).
+- Koordinat ini terintegrasi langsung dengan posisi *overlay* video untuk memudahkan tim evakuasi darat menuju lokasi korban.
 
-### Panel Telemetri (Kiri)
-| Panel | Data |
-|-------|------|
-| **Altitude** | Ketinggian AGL (Above Ground Level) dalam meter |
-| **Speed** | Ground speed dalam m/s |
-| **Heading** | Arah kompas dengan compass rose visual |
-
-### Panel Sistem (Kanan)
-| Panel | Data |
-|-------|------|
-| **Battery** | Gauge persentase baterai + tegangan (dengan fallback kalkulasi dari voltage) |
-| **Data Link** | Kekuatan sinyal dalam persen + bar visual |
-| **Flight Control** | Tombol perintah: TAKEOFF, GUIDED, AUTO, LOITER, RTL, LAND |
-
-### Panel Bawah
-- **Koordinat GPS**: Latitude/Longitude presisi 6 desimal
-- **Vehicle Console**: Log terminal real-time dari drone
-- **Mission Planner Toggle**: Tombol untuk masuk/keluar mode perencanaan misi
+### 3.3 Lampu Sorot Berdaya Tinggi (Searchlight Control)
+- Tombol **SPOTLIGHT ACTIVATED (ON/OFF)** digunakan untuk menyalakan lampu sorot pencarian saat operasi malam hari atau minim cahaya.
+- Menekan tombol ON akan mengirimkan perintah aktuasi servo 10 (PWM 2000us) pada wahana, dan menekan OFF akan mematikannya (PWM 1000us).
 
 ---
 
-## 5. Operasi Penerbangan (SOP)
+## BAB 4: Mengoperasikan Modul Logistik (Logistics Pod Operation)
 
-### A. Lepas Landas (Takeoff) Standar
-1. Pastikan baterai dan sinyal dalam kondisi hijau.
-2. **PENTING:** Pastikan Flight Mode berada di **STABILIZE**, **LOITER**, atau **GUIDED**. ArduPilot akan **menolak** Arming jika drone berada di mode otonom (`RTL`, `LAND`, `AUTO`).
-3. Klik tombol **"⚡ ARM DRONE"**. Perhatikan perubahan status menjadi `ARMED` dan warna tombol berubah oranye.
-   > ⏱ *Auto-Disarm:* Jika tidak Takeoff dalam 10 detik, sistem otomatis mematikan mesin demi keamanan.
-4. Segera klik tombol **"TAKEOFF"** di panel kanan.
-5. Modal akan muncul. Masukkan target ketinggian (2–120m), lalu klik **"⚡ LAUNCH"**.
-6. Sistem akan otomatis: Switch ke GUIDED → ARM → TAKEOFF ke ketinggian target.
+Modul Logistik difungsikan untuk pengiriman pasokan medis darurat atau bantuan bencana ke area terisolasi.
 
-> [!TIP]
-> Jika "Takeoff" ditolak, periksa panel **Vehicle Console**. Drone mungkin menolak karena GPS belum lock atau pre-arm check gagal.
+### 4.1 Status Pintu Kargo (*Cargo Bay Hatch*)
+- Panel menampilkan status fisik pintu bawah modul (*Hatch Mechanism*): `CLOSED / SECURED` (Servo 9, PWM 1000us) saat muatan terkunci, atau `OPEN / RELEASED` (PWM 1900us) setelah pelepasan.
+- Menampilkan berat muatan aktif (contoh: `1.25 KG - Medical Supply Kit A`).
 
-### B. Perencanaan Misi (Mission Planner)
-1. Klik tombol **"PLAN MISSION"** di panel bawah. Border kuning akan muncul menandakan mode planning aktif.
-2. Klik titik-titik di peta secara berurutan untuk membentuk rute. Panel waypoint muncul di kanan.
-3. Sesuaikan ketinggian per-waypoint (default 15m, range 2–120m).
-4. Klik **"UPLOAD MISSION"**. Tunggu hingga console menampilkan `✅ MISSION UPLOADED`.
-5. Klik **"EXIT PLANNING"** untuk keluar dari mode perencanaan.
+### 4.2 Prosedur Keamanan Pelepasan Manual 2-Langkah (*2-Step Drop Safety*)
+Untuk mencegah pelepasan bantuan secara tidak sengaja di udara akibat salah klik (*misclick*), sistem menerapkan mekanisme verifikasi dua langkah:
+1. **Langkah 1**: Klik tombol **"STEP 1: ARM HATCH RELEASE"**. Sistem akan membuka kunci pengaman mekanis di UI dan merubah warna tombol menjadi merah berkedip.
+2. **Langkah 2**: Klik tombol **"STEP 2: TRIGGER CARGO DROP NOW!"** untuk menginstruksikan motor servo memutar klem dan melepaskan bantuan ke tanah.
+3. **Pembatalan**: Jika pelepasan tidak jadi dilakukan, klik **"CANCEL RELEASE"** untuk mengunci kembali mekanisme drop.
 
-### C. Menjalankan Misi
-1. Pastikan drone sudah di udara (sudah Takeoff).
-2. Klik tombol **"AUTO"** di panel Flight Control.
-3. Drone akan menyusuri waypoint-waypoint yang telah di-upload.
-
-### D. Kembali & Mendarat (RTL)
-- Klik **"RETURN TO LAUNCH"** (RTL) di panel kontrol. Drone akan kembali ke titik awal dan mendarat otomatis.
-- Untuk mendarat di posisi saat ini, klik **"LAND NOW"**.
-
-### E. Pendaratan Darurat (Emergency)
-1. Klik **"LAND NOW"** — drone mendarat vertikal di posisi saat ini.
-2. Jika drone sudah mendarat, klik **"⚡ DISARM DRONE"** untuk mematikan mesin.
+### 4.3 Pelepasan Otonom Berbasis Koordinat Target
+Dalam misi otonom (`AUTO`), titik pelepasan diprogram melalui *Mission Planner*. Ketika wahana memasuki radius koordinat target pelepasan, sistem kendali terbang akan memicu servo 9 secara otomatis tanpa perlunya intervensi manual dari operator.
 
 ---
 
-## 6. Fail-Safe & Penanganan Error
+## BAB 5: Mengoperasikan Modul Relay Komunikasi (Comm Relay Pod)
 
-| Skenario | Respons Sistem |
-|----------|---------------|
-| **WebSocket terputus** | Overlay "Telemetry Stream Lost" muncul. Semua tombol kontrol dinonaktifkan. Auto-reconnect setiap 2 detik. |
-| **Token salah** | Koneksi WS ditolak (code 4001). Overlay link-lost tetap tampil. |
-| **Drone heartbeat hilang (5s)** | Backend menandai drone sebagai disconnected. Log warning dikirim ke console. |
-| **Mission upload timeout (15s)** | Upload dibatalkan otomatis. Pesan timeout muncul di console. |
-| **Takeoff gagal ARM** | Sistem membatalkan takeoff. Pesan "Takeoff aborted: drone not armed" muncul di console. |
-| **React crash** | Error Boundary menangkap error. Layar fallback muncul dengan tombol RELOAD. |
-| **Server shutdown (SIGINT)** | Semua klien diberi notifikasi. Koneksi ditutup gracefully. |
+Modul ini mengubah wahana VTOL menjadi pemancar komunikasi udara (*Airborne Relay Node*) untuk memulihkan jaringan darurat di area bencana.
 
----
+### 5.1 Telemetri Node & Lalu Lintas Data
+- **Status Node**: Badge `NODE ACTIVE` mengonfirmasi pemancar udara terhubung secara stabil dengan stasiun darat.
+- **Laju Data (*Throughput Rate*)**: Menampilkan laju transfer data real-time (contoh: `1.42 Mbps`) dan tingkat keberhasilan pengiriman paket (`99.8% Packet Delivery`).
 
-## 7. Konfigurasi Lanjutan
-
-### Environment Variables — Backend (`gcs-telemetry-bridge/.env`)
-
-| Variable | Default | Deskripsi |
-|----------|---------|-----------|
-| `DISCOVERY_MODE` | `auto` | `auto`, `static`, atau `broadcast` — cara bridge menemukan drone |
-| `SITL_HOST` | — | IP mesin virtual SITL (hanya jika `DISCOVERY_MODE=static`) |
-| `SITL_UDP_PORT` | `14550` | Port UDP MAVLink di SITL |
-| `WS_PORT` | `8080` | Port WebSocket server |
-| `TRANSMISSION_RATE` | `100` | Interval broadcast telemetri dalam ms (100 = 10Hz) |
-| `STALE_TIMEOUT_MS` | `5000` | Timeout heartbeat sebelum status STALE (ms) |
-| `JWT_SECRET` | *(auto-generated)* | Secret key untuk signing JWT. Set nilai tetap agar sesi bertahan saat restart |
-| `LOGIN_PIN` | `123456` | PIN yang diperlukan untuk login melalui layar autentikasi |
-
-### Environment Variables — Frontend (`gcs-web-client/.env`)
-
-Tidak diperlukan variabel environment. Autentikasi dilakukan saat runtime melalui layar login PIN.
+### 5.2 Kalibrasi Radius Cakupan Sinyal (Coverage Factor $K$)
+- Pancaran sinyal komunikasi berbentuk lingkaran radius di atas peta Leaflet.
+- Besarnya radius pancaran sinyal dipengaruhi oleh ketinggian terbang wahana ($h$) dan faktor kalibrasi lingkungan ($K$) dengan rumus:
+  $$\text{Radius (m)} = \text{Ketinggian (m)} \times K$$
+- **Slider Faktor Cakupan ($K$)**: Operator dapat menggeser slider $K$ (range: 2.0 – 30.0 m/m) untuk menyesuaikan estimasi cakupan sinyal berdasarkan kondisi topografis lapangan. Setiap penyesuaian akan dicatat di konsol log (`Signal coverage factor calibrated to X m/m`).
 
 ---
 
-## 8. Troubleshooting
+## BAB 6: Prosedur Failsafe & Darurat (Failsafe & Emergency Procedures)
 
-| Masalah | Solusi |
-|---------|--------|
-| Layar login menampilkan "Bridge unreachable" | Pastikan telemetry bridge sudah running (`node server.js`). Cek port `WS_PORT` (default 8080). |
-| Layar login menampilkan "Authentication failed" | Pastikan PIN yang dimasukkan sesuai dengan `LOGIN_PIN` di `.env` backend (default: `123456`). |
-| Dashboard stuck di "Telemetry Stream Lost" | Pastikan Bridge sudah running dan drone terdeteksi (cek log `[DISCOVERY]`). |
-| SITL tidak mengirim data | Cek IP VM: `multipass info drone-sitl`. Pastikan `--out=udpin:0.0.0.0:14550` ada. |
-| ARM ditolak | Cek Vehicle Console. Biasanya GPS belum lock atau pre-arm check gagal. Tunggu 30 detik. |
-| Tombol tidak merespons | Cek indikator koneksi di kanan atas. Hijau = terhubung. Merah = terputus. |
-| Peta tidak muncul | Pastikan ada koneksi internet (untuk tile CARTO). Atau gunakan offline tiles. |
-| `npm run dev` gagal | Jalankan `npm install` terlebih dahulu. |
+### 6.1 Protokol Keamanan Liveness Heartbeat
+- **Hilang Sinyal GCS (Link Lost)**: Jika koneksi WebSocket antara peramban dan backend terputus, dasbor akan menampilkan layar penuh *Telemetry Stream Lost* dengan blur latar belakang. Seluruh tombol perintah otomatis terkunci (*disabled*) demi keamanan. Sistem akan mencoba menyambung ulang (*auto-reconnect*) setiap 2 detik.
+- **Pengamanan Otomatis Wahana**: Jika wahana kehilangan sinyal telemetri darat saat menjalankan misi `AUTO`, sistem kendali terbang wahana akan otomatis masuk ke mode **LOITER** (terbang mengitari titik pada ketinggian aman) atau **RTL** (kembali ke tempat lepas landas) sesuai konfigurasi parameter *failsafe*.
+
+### 6.2 Tindakan Pendaratan Darurat
+1. Jika wahana mengalami gangguan penerbangan, segera klik **"LAND NOW"** pada panel kanan. Drone akan segera turun secara vertikal dan mendarat di posisi saat ini.
+2. Setelah wahana menyentuh tanah, klik tombol **"⚡ DISARM DRONE"** dan konfirmasikan dialog keamanan untuk mematikan seluruh mesin pemutar baling-baling.
+
+---
+
+## BAB 7: Kamus Pesan Konsol & Solusi Masalah (Troubleshooting)
+
+| Pesan Log Konsol | Arti & Penyebab | Tindakan Operator |
+|-------------------|-----------------|-------------------|
+| `❌ Arm: RTL mode not armable` | Percobaan `ARM` ditolak karena drone berada di mode `RTL` | Ubah mode terbang ke `GUIDED` atau `STABILIZE` terlebih dahulu sebelum menekan tombol `ARM`. |
+| `❌ Invalid altitude` | Ketinggian takeoff yang dimasukkan di luar batas aman (2–120m) | Masukkan angka ketinggian antara 2 meter hingga 120 meter pada modal Takeoff. |
+| `CMD 400 REJECTED` | Perintah ARM/DISARM ditolak oleh sistem pengawas (*pre-arm check*) | Periksa status GPS (harus 3D/RTK Fix) dan pastikan baterai wahana di atas 20%. |
+| `📦 LOGISTICS: Cargo hatch drop triggered` | Pintu kargo logistik berhasil dibuka via Servo 9 | Konfirmasikan visual atau telemetri pelepasan muatan. |
+| `🔦 SAR: High-power spotlight ACTIVATED` | Lampu sorot SAR berhasil dinyalakan via Servo 10 | Lampu sorot siap mendukung pemantauan visual malam hari. |
+| `📡 COMM RELAY: Signal coverage factor calibrated` | Radius pancaran sinyal berhasil dikalibrasi | Perhatikan perubahan ukuran lingkaran radius sinyal di atas peta. |
+
+---
+*Buku Panduan Operasional Resmi — TD VTOL GCS System*

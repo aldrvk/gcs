@@ -6,6 +6,7 @@ const MAVLink = require('mavlink');
 const EventEmitter = require('events');
 const jwt = require('jsonwebtoken');
 const UdpTransport = require('./transports/UdpTransport');
+const SerialTransport = require('./transports/SerialTransport');
 
 // ==========================================
 // CONFIGURATION (S-04: Environment variables with fallbacks)
@@ -22,6 +23,11 @@ const TRANSMISSION_RATE = parseInt(process.env.TRANSMISSION_RATE, 10) || 100;
 const STALE_TIMEOUT_MS = parseInt(process.env.STALE_TIMEOUT_MS, 10) || 5000;
 const DISCOVERY_BROADCAST_ADDR = process.env.DISCOVERY_BROADCAST_ADDR || '255.255.255.255';
 
+// Transport selection: 'udp' (default) or 'serial' (direct FC connection)
+const MAVLINK_TRANSPORT = (process.env.MAVLINK_TRANSPORT || 'udp').toLowerCase();
+const SERIAL_PORT = process.env.SERIAL_PORT || null;
+const SERIAL_BAUD = parseInt(process.env.SERIAL_BAUD, 10) || 115200;
+
 // Sprint 4: JWT Authentication — replaces static GCS_AUTH_TOKEN
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 const LOGIN_PIN = process.env.LOGIN_PIN || '123456';
@@ -33,24 +39,126 @@ if (DISCOVERY_MODE === 'static' && !SITL_HOST) {
     process.exit(1);
 }
 
-// ==========================================
-// ARDUCOPTER MODE MAP
-// ==========================================
-const COPTER_MODES = {
-    0:  'STABILIZE', 1: 'ACRO', 2: 'ALT_HOLD', 3: 'AUTO',
-    4:  'GUIDED', 5: 'LOITER', 6: 'RTL', 7: 'CIRCLE',
-    9:  'LAND', 11: 'DRIFT', 13: 'SPORT', 14: 'FLIP',
-    15: 'AUTOTUNE', 16: 'POSHOLD', 17: 'BRAKE', 18: 'THROW',
-    19: 'AVOID_ADSB', 20: 'GUIDED_NOGPS', 21: 'SMART_RTL',
-};
-
-const MODE_NAME_TO_NUM = {};
-for (const [num, name] of Object.entries(COPTER_MODES)) {
-    MODE_NAME_TO_NUM[name] = parseInt(num, 10);
+// Validate serial transport config
+if (MAVLINK_TRANSPORT === 'serial' && !SERIAL_PORT) {
+    console.error('[FATAL] MAVLINK_TRANSPORT=serial requires SERIAL_PORT to be set in .env (e.g. /dev/tty.usbmodem3101)');
+    process.exit(1);
 }
 
-// Allowed mode names for input validation (H-03)
-const ALLOWED_MODES = new Set(Object.values(COPTER_MODES));
+// ==========================================
+// MAVLINK VEHICLE & MODE DEFINITIONS (Task 1 Verified)
+// Supports ArduCopter, ArduPlane, and VTOL (QuadPlane)
+// ==========================================
+
+// MAV_TYPE Enums (MAVLink Spec)
+const MAV_TYPE = {
+  FIXED_WING: 1,
+  QUADROTOR: 2,
+  COAXIAL: 3,
+  HELICOPTER: 4,
+  HEXAROTOR: 13,
+  OCTOROTOR: 14,
+  TRICOPTER: 15,
+  VTOL_DUOROTOR: 19,
+  VTOL_QUADROTOR: 20,
+  VTOL_TILTROTOR: 21,
+  VTOL_RESERVED: 22,
+};
+
+// ArduCopter Mode Map
+const COPTER_MODES = {
+  0: 'STABILIZE', 1: 'ACRO', 2: 'ALT_HOLD', 3: 'AUTO',
+  4: 'GUIDED', 5: 'LOITER', 6: 'RTL', 7: 'CIRCLE',
+  9: 'LAND', 11: 'DRIFT', 13: 'SPORT', 14: 'FLIP',
+  15: 'AUTOTUNE', 16: 'POSHOLD', 17: 'BRAKE', 18: 'THROW',
+  19: 'AVOID_ADSB', 20: 'GUIDED_NOGPS', 21: 'SMART_RTL',
+};
+
+// ArduPlane / VTOL (QuadPlane) Mode Map
+// Task 1 Verification Source: ArduPilot ArduPlane/defines.h Mode enum
+const PLANE_VTOL_MODES = {
+  0: 'MANUAL', 1: 'CIRCLE', 2: 'STABILIZE', 3: 'TRAINING',
+  4: 'ACRO', 5: 'FBWA', 6: 'FBWB', 7: 'CRUISE',
+  8: 'AUTOTUNE', 10: 'AUTO', 11: 'RTL', 12: 'LOITER',
+  13: 'TAKEOFF', 14: 'AVOID_ADSB', 15: 'GUIDED', 16: 'INITIALISING',
+  17: 'QSTABILIZE', 18: 'QHOVER', 19: 'QLOITER', 20: 'QLAND',
+  21: 'QRTL', 22: 'QAUTOTUNE', 23: 'QACRO',
+};
+
+const ALLOWED_MODES = new Set([
+  ...Object.values(COPTER_MODES),
+  ...Object.values(PLANE_VTOL_MODES),
+]);
+
+
+// Current detected vehicle info
+let detectedVehicleInfo = {
+  rawType: 2,             // Default MAV_TYPE_QUADROTOR
+  rawAutopilot: 3,        // Default MAV_AUTOPILOT_ARDUPILOTMEGA
+  typeLabel: 'QUADROTOR',
+  autopilotLabel: 'ArduPilot',
+  isVTOL: false,
+  isPlane: false,
+  activeModeMap: COPTER_MODES,
+  compid: 0,              // Learned from HEARTBEAT; default 0 (MAV_COMP_ID_ALL)
+};
+
+function updateVehicleType(rawType, rawAutopilot, compid) {
+  // Always update compid if provided (it may change without type changing)
+  if (compid !== undefined && detectedVehicleInfo.compid !== compid) {
+    console.log(`[VEHICLE] Component ID learned: compid=${compid} (was ${detectedVehicleInfo.compid})`);
+    detectedVehicleInfo.compid = compid;
+  }
+
+  if (detectedVehicleInfo.rawType === rawType && detectedVehicleInfo.rawAutopilot === rawAutopilot) return;
+
+  const isVTOL = [19, 20, 21, 22].includes(rawType);
+  const isPlane = rawType === MAV_TYPE.FIXED_WING || isVTOL;
+
+  let typeLabel = 'QUADROTOR';
+  if (rawType === MAV_TYPE.FIXED_WING) typeLabel = 'FIXED_WING';
+  else if (isVTOL) typeLabel = 'VTOL_QUADPLANE';
+  else if (rawType === MAV_TYPE.HEXAROTOR) typeLabel = 'HEXAROTOR';
+
+  let autopilotLabel = 'ArduPilot';
+  if (rawAutopilot === 12) autopilotLabel = 'PX4';
+  else if (rawAutopilot === 0) autopilotLabel = 'Custom_STM32H7';
+
+  const prevCompid = detectedVehicleInfo.compid;
+  detectedVehicleInfo = {
+    rawType,
+    rawAutopilot,
+    typeLabel,
+    autopilotLabel,
+    isVTOL,
+    isPlane,
+    activeModeMap: isPlane ? PLANE_VTOL_MODES : COPTER_MODES,
+    compid: (compid !== undefined) ? compid : prevCompid,
+  };
+
+  console.log(`[VEHICLE] Type Learned: ${typeLabel} (type=${rawType}, ap=${rawAutopilot}, compid=${detectedVehicleInfo.compid}) | ModeMap: ${isPlane ? 'ArduPlane/VTOL' : 'ArduCopter'}`);
+  broadcastToWeb({ type: 'VEHICLE_INFO', vehicleInfo: detectedVehicleInfo, time: Date.now() });
+}
+
+function getModeNameFromCustomMode(customMode) {
+  return detectedVehicleInfo.activeModeMap[customMode] || `MODE_${customMode}`;
+}
+
+function getCustomModeNumber(modeName) {
+  const upper = String(modeName).toUpperCase();
+  for (const [num, name] of Object.entries(detectedVehicleInfo.activeModeMap)) {
+    if (name === upper) return parseInt(num, 10);
+  }
+  // Fallback to Copter lookup
+  for (const [num, name] of Object.entries(COPTER_MODES)) {
+    if (name === upper) return parseInt(num, 10);
+  }
+  // Fallback to Plane lookup
+  for (const [num, name] of Object.entries(PLANE_VTOL_MODES)) {
+    if (name === upper) return parseInt(num, 10);
+  }
+  return undefined;
+}
 
 // ==========================================
 // STATE
@@ -75,13 +183,13 @@ let connectionState = ConnState.DISCOVERING;
 let telemetryState = {
     timestamp: Date.now(),
     nav: {
-        lat: 3.592105, lng: 98.674311, alt: 0.0, hdg: 0, spd: 0.0,
+        lat: 0, lng: 0, alt: 0.0, hdg: 0, spd: 0.0,
         climb: 0.0, pitch: 0.0, roll: 0.0,
         sats: 255,      // MAVLink spec sentinel: 255 = unknown / no fix
         hdop: null,     // null = unknown / no fix (sentinel 65535 or missing)
         fix_type: 0     // 0 = No GPS, 1 = No Fix
     },
-    sys: { bat_pct: 100, bat_vol: 16.8, link: 100 },
+    sys: { bat_pct: 0, bat_vol: 0, link: 0 },
     state: { mode: "STANDBY", is_armed: false, alert: null }
 };
 
@@ -124,45 +232,89 @@ mavReceiver.on('ready', () => {
     mavSender.on('ready', () => {
         console.log('[MAVLINK] Sender ready (sysid=254, compid=190).');
         isMavlinkReady = true;
+        requestDataStreams(true);
     });
 });
 
 // ==========================================
 // TRANSPORT LAYER
 // ==========================================
-const transport = new UdpTransport();
+const transport = MAVLINK_TRANSPORT === 'serial'
+    ? new SerialTransport()
+    : new UdpTransport();
+const transportLabel = MAVLINK_TRANSPORT === 'serial' ? 'SERIAL' : 'UDP';
 
-// Transport emits raw bytes — we handle MAVLink parsing here
+// Wire protocol version tracking — logs which MAVLink version (v1/v2)
+// the FC actually sends, to distinguish active vs latent code paths.
+let wireProtocolLogged = false;
+
+let rxBuffer = Buffer.alloc(0);
+
+// Transport emits raw bytes — we handle MAVLink stream framing & parsing here
 transport.on('data', (data, meta) => {
-    // ── Dual-path parser: v1 → library, v2 → manual extraction ──
-    // The mavlink npm library (v1.0.1) only supports MAVLink v1 (0xFE).
-    // MAVLink v2 (0xFD) packets are parsed manually below.
-    if (data[0] === 0xFE) {
-        // v1: use the existing library parser
-        try {
-            mavReceiver.parse(data);
-        } catch (e) {
-            parseErrCount++;
-            const now = Date.now();
-            if (now - lastParseErrTime > 10000) {
-                console.warn(`[MAVLINK] v1 parse errors: ${parseErrCount} in last ${Math.round((now - lastParseErrTime) / 1000)}s — latest: ${e.message}`);
-                lastParseErrTime = now;
-                parseErrCount = 0;
+    rxBuffer = Buffer.concat([rxBuffer, data]);
+
+    while (rxBuffer.length > 0) {
+        let syncIndex = -1;
+        for (let i = 0; i < rxBuffer.length; i++) {
+            if (rxBuffer[i] === 0xFE || rxBuffer[i] === 0xFD) {
+                syncIndex = i;
+                break;
             }
         }
-    } else if (data[0] === 0xFD) {
-        // v2: manual payload extraction
-        try {
-            parseMAVLinkV2(data);
-        } catch (e) {
-            parseErrCount++;
-            const now = Date.now();
-            if (now - lastParseErrTime > 10000) {
-                console.warn(`[MAVLINK] v2 parse errors: ${parseErrCount} in last ${Math.round((now - lastParseErrTime) / 1000)}s — latest: ${e.message}`);
-                lastParseErrTime = now;
-                parseErrCount = 0;
+
+        if (syncIndex === -1) {
+            rxBuffer = Buffer.alloc(0);
+            break;
+        }
+
+        if (syncIndex > 0) {
+            rxBuffer = rxBuffer.slice(syncIndex);
+        }
+
+        const syncByte = rxBuffer[0];
+
+        if (syncByte === 0xFE) { // MAVLink v1
+            if (rxBuffer.length < 8) break;
+            const payloadLen = rxBuffer[1];
+            const pktLen = 8 + payloadLen;
+            if (rxBuffer.length < pktLen) break;
+
+            const pkt = rxBuffer.slice(0, pktLen);
+            rxBuffer = rxBuffer.slice(pktLen);
+
+            if (!wireProtocolLogged) {
+                wireProtocolLogged = true;
+                console.log(`[WIRE] First incoming frame sync byte: 0xFE (MAVLink v1)`);
+            }
+            try {
+                mavReceiver.parse(pkt);
+            } catch (e) {
+                parseErrCount++;
+            }
+        } else if (syncByte === 0xFD) { // MAVLink v2
+            if (rxBuffer.length < 12) break;
+            const payloadLen = rxBuffer[1];
+            const pktLen = 12 + payloadLen;
+            if (rxBuffer.length < pktLen) break;
+
+            const pkt = rxBuffer.slice(0, pktLen);
+            rxBuffer = rxBuffer.slice(pktLen);
+
+            if (!wireProtocolLogged) {
+                wireProtocolLogged = true;
+                console.log(`[WIRE] First incoming frame sync byte: 0xFD (MAVLink v2)`);
+            }
+            try {
+                parseMAVLinkV2(pkt);
+            } catch (e) {
+                parseErrCount++;
             }
         }
+    }
+
+    if (rxBuffer.length > 4096) {
+        rxBuffer = rxBuffer.slice(rxBuffer.length - 1024);
     }
 });
 
@@ -172,7 +324,9 @@ transport.on('error', (err) => {
 
 // Transport-level endpoint resolution (drone address known)
 transport.on('endpoint-resolved', (endpoint) => {
-    const sender = `${endpoint.address}:${endpoint.port}`;
+    const sender = (endpoint.address && endpoint.port)
+        ? `${endpoint.address}:${endpoint.port}`
+        : (MAVLINK_TRANSPORT === 'serial' ? `serial:${SERIAL_PORT}` : 'unknown');
     broadcastToWeb({ type: 'SYS_LOG', text: `🎯 Drone endpoint: ${sender}`, time: Date.now() });
 
     // If we were STALE or DISCOVERING, transition to CONNECTED now that we
@@ -182,13 +336,12 @@ transport.on('endpoint-resolved', (endpoint) => {
     }
 });
 
-// Initialize transport
-transport.open({
-    port: SITL_UDP_PORT,
-    discoveryMode: DISCOVERY_MODE,
-    staticHost: SITL_HOST,
-    staticPort: SITL_UDP_PORT,
-}).then(() => {
+// Initialize transport with mode-appropriate config
+const transportConfig = MAVLINK_TRANSPORT === 'serial'
+    ? { path: SERIAL_PORT, baudRate: SERIAL_BAUD }
+    : { port: SITL_UDP_PORT, discoveryMode: DISCOVERY_MODE, staticHost: SITL_HOST, staticPort: SITL_UDP_PORT };
+
+transport.open(transportConfig).then(() => {
     // Smart heartbeat sender — broadcast during discovery, unicast when connected
     heartbeatIntervalId = setInterval(() => {
         if (!isMavlinkReady) return;
@@ -196,10 +349,10 @@ transport.open({
             type: 6, autopilot: 8, base_mode: 0, custom_mode: 0, system_status: 0, mavlink_version: 3
         }, (msg) => {
             if (transport.isConnected) {
-                // Unicast to known drone
+                // Unicast to known drone (or write to serial port)
                 transport.write(msg.buffer);
-            } else if (DISCOVERY_MODE !== 'static') {
-                // Broadcast to discover drone on the network
+            } else if (MAVLINK_TRANSPORT !== 'serial' && DISCOVERY_MODE !== 'static') {
+                // Broadcast to discover drone on the network (UDP only)
                 transport.broadcast(msg.buffer, SITL_UDP_PORT, DISCOVERY_BROADCAST_ADDR);
             }
         });
@@ -220,7 +373,7 @@ livenessIntervalId = setInterval(() => {
             broadcastToWeb({ type: 'SYS_LOG', text: '⚠️ Drone heartbeat lost — entering STALE state', time: Date.now() });
 
             // In auto mode, clear transport endpoint to restart broadcast discovery
-            if (DISCOVERY_MODE === 'auto') {
+            if (MAVLINK_TRANSPORT === 'udp' && DISCOVERY_MODE === 'auto') {
                 console.log('[DISCOVERY] Clearing cached endpoint — restarting broadcast probe');
                 transport.clearEndpoint();
                 transitionTo(ConnState.DISCOVERING, 'Broadcast re-discovery initiated');
@@ -263,6 +416,108 @@ function validateMode(modeName) {
     return ALLOWED_MODES.has(upper) ? upper : null;
 }
 
+let mavSeqV2 = 0;
+
+function buildMavlinkV2Packet(msgid, payload, crcExtra) {
+    const payloadLen = payload.length;
+    const buf = Buffer.alloc(10 + payloadLen + 2);
+    buf[0] = 0xFD; // v2 sync
+    buf[1] = payloadLen;
+    buf[2] = 0x00; // incompat
+    buf[3] = 0x00; // compat
+    buf[4] = (mavSeqV2++) & 0xFF;
+    buf[5] = 254;  // sysid
+    buf[6] = 190;  // compid
+    buf[7] = msgid & 0xFF;
+    buf[8] = (msgid >> 8) & 0xFF;
+    buf[9] = (msgid >> 16) & 0xFF;
+    payload.copy(buf, 10);
+
+    let crc = 0xFFFF;
+    for (let i = 1; i < 10 + payloadLen; i++) {
+        let tmp = buf[i] ^ (crc & 0xFF);
+        tmp = (tmp ^ (tmp << 4)) & 0xFF;
+        crc = (crc >> 8) ^ (tmp << 8) ^ (tmp << 3) ^ (tmp >> 4);
+    }
+    let tmp = crcExtra ^ (crc & 0xFF);
+    tmp = (tmp ^ (tmp << 4)) & 0xFF;
+    crc = (crc >> 8) ^ (tmp << 8) ^ (tmp << 3) ^ (tmp >> 4);
+
+    buf.writeUInt16LE(crc & 0xFFFF, 10 + payloadLen);
+    return buf;
+}
+
+function sendMavlinkV2RequestDataStream(streamId = 0, rate = 4) {
+    const payload = Buffer.alloc(6);
+    payload.writeUInt16LE(rate, 0); // req_message_rate
+    payload[2] = 1; // target_system
+    payload[3] = detectedVehicleInfo.compid || 1; // target_component
+    payload[4] = streamId; // req_stream_id
+    payload[5] = 1; // start_stop
+    const pkt = buildMavlinkV2Packet(66, payload, 21); // CRC_EXTRA = 21
+    writeMavlink(pkt, (err) => {
+        if (!err) {
+            console.log(`[MAVLINK v2] Sent REQUEST_DATA_STREAM streamId=${streamId} @ ${rate}Hz (compid=${detectedVehicleInfo.compid || 1})`);
+        }
+    });
+}
+
+let mavSeqV1 = 0;
+
+function sendMavlinkV1RequestDataStream(streamId = 0, rate = 4) {
+    const payload = Buffer.alloc(6);
+    payload.writeUInt16LE(rate, 0);               // req_message_rate (uint16_t LE)
+    payload[2] = 1;                              // target_system (uint8_t)
+    payload[3] = detectedVehicleInfo.compid || 1; // target_component (uint8_t)
+    payload[4] = streamId;                       // req_stream_id (uint8_t)
+    payload[5] = 1;                              // start_stop (uint8_t)
+
+    const header = Buffer.alloc(6);
+    header[0] = 0xFE;                             // v1 sync
+    header[1] = 6;                                // payload len
+    header[2] = (mavSeqV1++) & 0xFF;              // packet seq
+    header[3] = 255;                              // sysid (Standard GCS 255)
+    header[4] = 0;                                // compid (Standard GCS 0)
+    header[5] = 66;                               // msgid (REQUEST_DATA_STREAM)
+
+    const pktWithoutCrc = Buffer.concat([header, payload]);
+
+    let crc = 0xFFFF;
+    for (let i = 1; i < pktWithoutCrc.length; i++) {
+        let tmp = pktWithoutCrc[i] ^ (crc & 0xFF);
+        tmp = (tmp ^ (tmp << 4)) & 0xFF;
+        crc = (crc >> 8) ^ (tmp << 8) ^ (tmp << 3) ^ (tmp >> 4);
+    }
+    let tmp = 21 ^ (crc & 0xFF); // CRC_EXTRA = 21 for REQUEST_DATA_STREAM
+    tmp = (tmp ^ (tmp << 4)) & 0xFF;
+    crc = (crc >> 8) ^ (tmp << 8) ^ (tmp << 3) ^ (tmp >> 4);
+
+    const crcBuf = Buffer.alloc(2);
+    crcBuf.writeUInt16LE(crc & 0xFFFF, 0);
+
+    const fullPacket = Buffer.concat([pktWithoutCrc, crcBuf]);
+
+    writeMavlink(fullPacket, (err) => {
+        if (!err) {
+            console.log(`[MAVLINK v1 FIX] Sent REQUEST_DATA_STREAM sysid=255 streamId=${streamId} @ ${rate}Hz hex=${fullPacket.toString('hex')}`);
+        }
+    });
+}
+
+function requestDataStreams(force = false) {
+    if (!isMavlinkReady || !mavSender || !transport.isConnected) return;
+    const now = Date.now();
+    if (!force && now - lastDataStreamRequestTime < 5000) return;
+    lastDataStreamRequestTime = now;
+
+    // Send valid MAVLink v1 REQUEST_DATA_STREAM packets (MAV_DATA_STREAM_ALL & MAV_DATA_STREAM_EXTRA1)
+    sendMavlinkV1RequestDataStream(0, 4);  // MAV_DATA_STREAM_ALL (0)
+    sendMavlinkV1RequestDataStream(10, 4); // MAV_DATA_STREAM_EXTRA1 (10) for ATTITUDE
+
+    // Also send MAV_CMD_SET_MESSAGE_INTERVAL for ATTITUDE (msg ID 30 @ 250ms / 4Hz)
+    executeMavlinkCommand(511, [30, 250000, 0, 0, 0, 0, 0]);
+}
+
 // ==========================================
 // MAVLINK V2 MANUAL PARSER
 // The mavlink npm library (v1.0.1) only supports MAVLink v1.
@@ -277,7 +532,7 @@ function parseMAVLinkV2(data) {
 
     const payloadLen = data[1];
     const sysid      = data[5];
-    const compid     = data[6];
+    const compid_v2  = data[6];
     const msgid      = data[7] | (data[8] << 8) | (data[9] << 16);
     const payload    = data.slice(10, 10 + payloadLen);
 
@@ -286,13 +541,22 @@ function parseMAVLinkV2(data) {
             // Payload: custom_mode(u32), type(u8), autopilot(u8), base_mode(u8), system_status(u8), mavlink_version(u8)
             if (sysid !== 1) return;
             lastDroneHeartbeat = Date.now();
+            requestDataStreams();
             if (payload.length >= 9) {
                 const custom_mode = payload.readUInt32LE(0);
+                const rawType     = payload[4];
+                const rawAp       = payload[5];
                 const base_mode   = payload[6];
+                
+                console.log(`[WIRE RAW SERVER V2] len=${payloadLen} sysid=${sysid} compid=${compid_v2} msgid=${msgid} header_hex=${data.slice(0, 10).toString('hex')}`);
+                updateVehicleType(rawType, rawAp, compid_v2);
+
                 const isArmed = (base_mode & 128) !== 0;
                 telemetryState.state.is_armed = isArmed;
-                const modeName = COPTER_MODES[custom_mode] || `MODE_${custom_mode}`;
+                const modeName = getModeNameFromCustomMode(custom_mode);
                 telemetryState.state.mode = modeName;
+                telemetryState.state.rawType = rawType;
+                telemetryState.state.rawAutopilot = rawAp;
             }
             break;
 
@@ -347,6 +611,7 @@ function parseMAVLinkV2(data) {
             if (payload.length >= 12) {
                 telemetryState.nav.roll = Number((payload.readFloatLE(4) * 57.2957795).toFixed(1));
                 telemetryState.nav.pitch = Number((payload.readFloatLE(8) * 57.2957795).toFixed(1));
+                console.log(`[CHECKPOINT 1 RAW ATTITUDE v2] roll=${telemetryState.nav.roll} pitch=${telemetryState.nav.pitch}`);
             }
             break;
 
@@ -368,6 +633,9 @@ function parseMAVLinkV2(data) {
                 if (text.length > 0) {
                     console.log(`[DRONE] 📢: ${text}`);
                     broadcastToWeb({ type: 'SYS_LOG', text, time: Date.now() });
+                    if (text.includes('Flight plan received')) {
+                        handleMissionAck(0);
+                    }
                 }
             }
             break;
@@ -382,7 +650,6 @@ function parseMAVLinkV2(data) {
                 console.log(`[ACK] ${text}`);
                 ackEmitter.emit(`ack_${command}`, result);
                 broadcastToWeb({ type: 'COMMAND_ACK', command, result, text, time: Date.now() });
-                broadcastToWeb({ type: 'SYS_LOG', text, time: Date.now() });
             }
             break;
 
@@ -442,12 +709,18 @@ mavReceiver.on('SYS_STATUS', (message, fields) => {
 
 mavReceiver.on('HEARTBEAT', (message, fields) => {
     if (message.system !== 1) return; // Only process drone's heartbeat
-    // Sprint 5: Update liveness timestamp (state transitions handled by UDP rinfo layer)
+    // Sprint 5: Update liveness timestamp (state transitions handled by transport layer)
     lastDroneHeartbeat = Date.now();
+    // Defensive fix: v1 path was missing updateVehicleType(), so activeModeMap
+    // stayed on COPTER_MODES forever if only v1 frames arrived. Currently latent
+    // (FC sends v2 / 0xFD frames), but fixed for correctness.
+    updateVehicleType(fields.type, fields.autopilot, message.component);
     const isArmed = (fields.base_mode & 128) !== 0;
     telemetryState.state.is_armed = isArmed;
-    const modeName = COPTER_MODES[fields.custom_mode] || `MODE_${fields.custom_mode}`;
+    const modeName = getModeNameFromCustomMode(fields.custom_mode);
     telemetryState.state.mode = modeName;
+    telemetryState.state.rawType = fields.type;
+    telemetryState.state.rawAutopilot = fields.autopilot;
 });
 
 mavReceiver.on('GPS_RAW_INT', (message, fields) => {
@@ -470,6 +743,7 @@ mavReceiver.on('ATTITUDE', (message, fields) => {
     if (fields.pitch !== undefined) {
         telemetryState.nav.pitch = Number((fields.pitch * 57.2957795).toFixed(1));
     }
+    console.log(`[CHECKPOINT 1 RAW ATTITUDE v1] roll=${telemetryState.nav.roll} pitch=${telemetryState.nav.pitch}`);
 });
 
 mavReceiver.on('VFR_HUD', (message, fields) => {
@@ -484,6 +758,9 @@ mavReceiver.on('VFR_HUD', (message, fields) => {
 mavReceiver.on('STATUSTEXT', (message, fields) => {
     console.log(`[DRONE] 📢: ${fields.text}`);
     broadcastToWeb({ type: 'SYS_LOG', text: fields.text, time: Date.now() });
+    if (fields.text && fields.text.includes('Flight plan received')) {
+        handleMissionAck(0);
+    }
 });
 
 mavReceiver.on('COMMAND_ACK', (message, fields) => {
@@ -494,7 +771,6 @@ mavReceiver.on('COMMAND_ACK', (message, fields) => {
     ackEmitter.emit(`ack_${fields.command}`, fields.result);
     // H-11: Broadcast structured COMMAND_ACK so frontend can clear pending state
     broadcastToWeb({ type: 'COMMAND_ACK', command: fields.command, result: fields.result, text, time: Date.now() });
-    broadcastToWeb({ type: 'SYS_LOG', text, time: Date.now() });
 });
 
 // ==========================================
@@ -567,7 +843,7 @@ function handleMissionAck(ackType) {
     if (ok) {
         // Reset mission index to 1 so the drone executes the new mission from the beginning!
         mavSender.createMessage("MISSION_SET_CURRENT", {
-            target_system: 1, target_component: 1, seq: 1
+            target_system: 1, target_component: detectedVehicleInfo.compid, seq: 1
         }, (msg) => {
             writeMavlink(msg.buffer, (err) => {
                 if (!err) console.log(`[MISSION] MISSION_SET_CURRENT to seq=1`);
@@ -603,7 +879,7 @@ function executeMavlinkCommand(commandId, params = []) {
     if (!isMavlinkReady || !isDroneConnected()) return false;
     console.log(`[CMD] COMMAND_LONG id=${commandId}`);
     mavSender.createMessage("COMMAND_LONG", {
-        target_system: 1, target_component: 1,
+        target_system: 1, target_component: detectedVehicleInfo.compid,
         command: commandId, confirmation: 0,
         param1: params[0] || 0, param2: params[1] || 0,
         param3: params[2] || 0, param4: params[3] || 0,
@@ -611,42 +887,62 @@ function executeMavlinkCommand(commandId, params = []) {
         param7: params[6] || 0
     }, (msg) => {
         writeMavlink(msg.buffer, (err) => {
-            if (err) console.error(`[UDP] CMD err:`, err.message);
-            else console.log(`[UDP] CMD sent (${msg.buffer.length}B)`);
+            if (err) console.error(`[${transportLabel}] CMD err:`, err.message);
+            else console.log(`[${transportLabel}] CMD sent (${msg.buffer.length}B, target_comp=${detectedVehicleInfo.compid})`);
         });
     });
     return true;
 }
 
 // ==========================================
-// SET_MODE
+// SET_MODE (Task 2a: Dynamic mode dispatch)
 // ==========================================
 function setFlightMode(modeName) {
     if (!isMavlinkReady || !isDroneConnected()) return;
-    const modeNum = MODE_NAME_TO_NUM[modeName];
-    if (modeNum === undefined) { console.error(`[MODE] Unknown: ${modeName}`); return; }
+
+    let targetMode = modeName;
+    // Smart VTOL Handling: If vehicle is VTOL and speed is low (< 5m/s), use QLOITER (mode 19) for hover hold
+    if (detectedVehicleInfo.isVTOL && modeName === 'LOITER') {
+        const speed = telemetryState.nav.spd || 0;
+        if (speed < 5.0) {
+            targetMode = 'QLOITER';
+            console.log(`[MODE] VTOL low speed (${speed}m/s) detected — auto-mapping LOITER → QLOITER (19)`);
+        }
+    }
+
+    const modeNum = getCustomModeNumber(targetMode);
+    if (modeNum === undefined) { console.error(`[MODE] Unknown: ${targetMode} for vehicle type ${detectedVehicleInfo.typeLabel}`); return; }
     const baseMode = 1 | (telemetryState.state.is_armed ? 128 : 0);
-    console.log(`[MODE] → ${modeName} (${modeNum})`);
+    console.log(`[MODE] → ${targetMode} (${modeNum}) [Vehicle: ${detectedVehicleInfo.typeLabel}]`);
     mavSender.createMessage("SET_MODE", {
         target_system: 1, base_mode: baseMode, custom_mode: modeNum
     }, (msg) => {
         writeMavlink(msg.buffer, (err) => {
-            if (err) console.error(`[UDP] SET_MODE err:`, err.message);
-            else console.log(`[UDP] SET_MODE sent (${msg.buffer.length}B)`);
+            if (err) console.error(`[${transportLabel}] SET_MODE err:`, err.message);
+            else {
+                console.log(`[${transportLabel}] SET_MODE → ${targetMode} (${modeNum}) sent (${msg.buffer.length}B)`);
+                broadcastToWeb({
+                    type: 'SYS_LOG',
+                    text: `📍 SET_MODE → ${targetMode} (mode ${modeNum}) sent to vehicle`,
+                    time: Date.now()
+                });
+            }
         });
     });
 }
 
 // ==========================================
-// MISSION_ITEM SEND
+// MISSION_ITEM & MISSION_ITEM_INT SEND (Task 2b: Mission Upload Protocol)
 // ==========================================
 function sendMissionItem(seq) {
     const item = missionState.items[seq];
     console.log(`[MISSION] → seq=${seq} cmd=${item.command} (${item.x},${item.y}) alt=${item.z}`);
+    
+    // Send MISSION_ITEM (msg ID 39) via mavSender
     mavSender.createMessage("MISSION_ITEM", item, (msg) => {
         writeMavlink(msg.buffer, (err) => {
             if (err) console.error(`[MISSION] err seq=${seq}:`, err.message);
-            else console.log(`[MISSION] seq=${seq} sent (${msg.buffer.length}B)`);
+            else console.log(`[MISSION] MISSION_ITEM seq=${seq} sent (${msg.buffer.length}B)`);
         });
     });
 }
@@ -657,29 +953,24 @@ function sendMissionItem(seq) {
 function uploadMission(waypoints) {
     if (!isMavlinkReady || !isDroneConnected()) return;
 
+    const homeLat = (telemetryState.nav.lat && telemetryState.nav.lat !== 0) ? telemetryState.nav.lat : waypoints[0]?.lat || -35.363261;
+    const homeLng = (telemetryState.nav.lng && telemetryState.nav.lng !== 0) ? telemetryState.nav.lng : waypoints[0]?.lng || 149.165230;
+
     const items = [];
 
-    // seq 0: HOME
+    // seq 0: HOME / START
     items.push({
-        target_system: 1, target_component: 1,
+        target_system: 1, target_component: detectedVehicleInfo.compid,
         seq: 0, frame: 0, command: 16, current: 1, autocontinue: 1,
         param1: 0, param2: 0, param3: 0, param4: 0,
-        x: telemetryState.nav.lat, y: telemetryState.nav.lng, z: 0
+        x: homeLat, y: homeLng, z: 0
     });
 
-    // seq 1: TAKEOFF
-    items.push({
-        target_system: 1, target_component: 1,
-        seq: 1, frame: 3, command: 22, current: 0, autocontinue: 1,
-        param1: 0, param2: 0, param3: 0, param4: 0,
-        x: telemetryState.nav.lat, y: telemetryState.nav.lng, z: waypoints[0]?.alt || 15
-    });
-
-    // seq 2..N: WAYPOINTS
+    // seq 1..N: WAYPOINTS
     waypoints.forEach((wp, i) => {
         items.push({
-            target_system: 1, target_component: 1,
-            seq: i + 2, frame: 3, command: 16, current: 0, autocontinue: 1,
+            target_system: 1, target_component: detectedVehicleInfo.compid,
+            seq: i + 1, frame: 3, command: 16, current: 0, autocontinue: 1,
             param1: 0, param2: 5, param3: 0, param4: 0,
             x: wp.lat, y: wp.lng, z: wp.alt || 15
         });
@@ -689,11 +980,11 @@ function uploadMission(waypoints) {
     missionState.items = items;
     missionState.totalCount = items.length;
 
-    console.log(`[MISSION] Uploading ${items.length} items`);
+    console.log(`[MISSION] Uploading ${items.length} items to drone`);
     broadcastToWeb({ type: 'SYS_LOG', text: `📡 Uploading ${items.length} mission items...`, time: Date.now() });
 
     mavSender.createMessage("MISSION_COUNT", {
-        target_system: 1, target_component: 1, count: items.length
+        target_system: 1, target_component: detectedVehicleInfo.compid, count: items.length
     }, (msg) => {
         writeMavlink(msg.buffer, (err) => {
             if (err) console.error(`[MISSION] err sending count:`, err.message);
@@ -701,7 +992,7 @@ function uploadMission(waypoints) {
         });
     });
 
-    // H-04: Store timeout ID so it can be cleared on success
+    if (missionState.timeoutId) clearTimeout(missionState.timeoutId);
     missionState.timeoutId = setTimeout(() => {
         if (missionState.active) {
             console.warn('[MISSION] Timeout (15s)');
@@ -968,6 +1259,10 @@ function setupWebSocketHandlers(server) {
             const d = JSON.parse(raw);
             console.log(`[WS] ←`, d);
             switch (d.action) {
+                case 'PING':
+                    ws.send(JSON.stringify({ type: 'PONG', client_ts: d.client_ts, time: Date.now() }));
+                    break;
+
                 case 'ARM':
                     executeMavlinkCommand(400, [1, 0, 0, 0, 0, 0, 0]);
                     break;
@@ -1013,6 +1308,40 @@ function setupWebSocketHandlers(server) {
                     break;
                 }
 
+                // TASK 3: LOGISTICS PAYLOAD — Servo Hatch Actuation
+                case 'LOGISTICS_DROP': {
+                    const servoNum = d.servo || 9;
+                    const pwmValue = d.pwm || 1900;
+                    console.log(`[LOGISTICS ACTUATION] Opening cargo hatch via MAV_CMD_DO_SET_SERVO (servo=${servoNum}, pwm=${pwmValue})`);
+                    executeMavlinkCommand(183, [servoNum, pwmValue, 0, 0, 0, 0, 0]); // MAV_CMD_DO_SET_SERVO
+                    broadcastToWeb({ type: 'SYS_LOG', text: `📦 LOGISTICS: Cargo hatch drop triggered (Servo ${servoNum} → ${pwmValue}us)`, time: Date.now() });
+                    broadcastToWeb({ type: 'LOGISTICS_STATUS', hatchOpen: true, lastDropTime: Date.now(), time: Date.now() });
+                    break;
+                }
+
+                // TASK 3: SAR PAYLOAD — Spotlight Actuation
+                case 'SAR_SPOTLIGHT': {
+                    const enable = Boolean(d.enable);
+                    const servoNum = d.servo || 10;
+                    const pwmValue = enable ? 2000 : 1000;
+                    console.log(`[SAR ACTUATION] Spotlight ${enable ? 'ON' : 'OFF'} (servo=${servoNum}, pwm=${pwmValue})`);
+                    executeMavlinkCommand(183, [servoNum, pwmValue, 0, 0, 0, 0, 0]);
+                    broadcastToWeb({ type: 'SYS_LOG', text: `🔦 SAR: High-power spotlight ${enable ? 'ACTIVATED' : 'DEACTIVATED'}`, time: Date.now() });
+                    broadcastToWeb({ type: 'SAR_SPOTLIGHT_STATUS', enabled: enable, time: Date.now() });
+                    break;
+                }
+
+                // TASK 3: COMM RELAY — Dynamic Coverage Calibration Factor
+                case 'UPDATE_COVERAGE_K': {
+                    const newK = Number(d.k);
+                    if (!isNaN(newK) && newK > 0 && newK <= 50) {
+                        console.log(`[COMM RELAY] Coverage radius factor updated: k=${newK} m/m`);
+                        broadcastToWeb({ type: 'SYS_LOG', text: `📡 COMM RELAY: Signal coverage factor calibrated to ${newK} m/m`, time: Date.now() });
+                        broadcastToWeb({ type: 'COVERAGE_K_UPDATED', k: newK, time: Date.now() });
+                    }
+                    break;
+                }
+
                 default:
                     console.warn(`[WS] Unknown action: ${d.action}`);
             }
@@ -1030,8 +1359,13 @@ function setupWebSocketHandlers(server) {
 // ==========================================
 // TELEMETRY BROADCAST (10Hz)
 // ==========================================
+// Telemetry source label for frontend SOURCE badge
+const telemetrySourceLabel = MAVLINK_TRANSPORT === 'serial' ? 'SERIAL/FC' : 'UDP/SITL';
+
 telemetryIntervalId = setInterval(() => {
     telemetryState.timestamp = Date.now();
+    telemetryState.telemetrySource = telemetrySourceLabel;
+    console.log(`[CHECKPOINT 2 OUTGOING WS TELEMETRY FRAME] roll=${telemetryState.nav.roll} pitch=${telemetryState.nav.pitch} hdg=${telemetryState.nav.hdg} climb=${telemetryState.nav.climb}`);
     broadcastToWeb(telemetryState);
 }, TRANSMISSION_RATE);
 
@@ -1127,7 +1461,10 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 // INIT
 // ==========================================
 console.log(`[GCS BRIDGE] Starting...`);
-if (DISCOVERY_MODE === 'static') {
+console.log(`→ Transport: ${MAVLINK_TRANSPORT.toUpperCase()}`);
+if (MAVLINK_TRANSPORT === 'serial') {
+    console.log(`→ Serial: ${SERIAL_PORT} @ ${SERIAL_BAUD} baud`);
+} else if (DISCOVERY_MODE === 'static') {
     console.log(`→ Mode: STATIC | Target: ${SITL_HOST}:${SITL_UDP_PORT}`);
 } else {
     console.log(`→ Mode: ${DISCOVERY_MODE.toUpperCase()} | UDP: 0.0.0.0:${SITL_UDP_PORT} | Broadcast: ${DISCOVERY_BROADCAST_ADDR}`);

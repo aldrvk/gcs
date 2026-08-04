@@ -1,0 +1,303 @@
+2026-08-04 14:04:29,198 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 14:04:29,220 | Connected. sysid=1 compid=0
+2026-08-04 14:04:29,220 | type=1 autopilot=3 base_mode=81 custom_mode=0 system_status=3
+2026-08-04 14:04:29,220 | ARMED: False
+2026-08-04 14:05:15,408 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 14:05:15,431 | Connected. sysid=1 compid=0
+2026-08-04 14:05:15,432 | Sensor health bitmask: 53510159
+2026-08-04 14:05:15,432 | Battery: 0mV, -1%
+2026-08-04 14:05:20,672 | Tidak ada GPS_RAW_INT diterima dalam 5 detik
+2026-08-04 14:05:25,921 | Tidak ada EKF_STATUS_REPORT diterima dalam 5 detik (coba request_data_stream dulu kalau ini sering terjadi)
+2026-08-04 14:08:08,928 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 14:08:08,952 | Connected. sysid=1 compid=0
+2026-08-04 14:08:09,458 | Sensor present bitmask:  320928799
+2026-08-04 14:08:09,459 | Sensor enabled bitmask:  270565391
+2026-08-04 14:08:09,459 | Sensor health bitmask:   53510159
+2026-08-04 14:08:09,459 | Battery: 0mV, -1%
+2026-08-04 14:08:14,691 | Tidak ada GPS_RAW_INT diterima dalam 5 detik meski sudah request_data_stream -- kemungkinan GPS module memang belum tersambung fisik ke FC, bukan cuma soal stream rate.
+2026-08-04 14:08:19,691 | Tidak ada EKF_STATUS_REPORT diterima dalam 5 detik meski sudah request_data_stream.
+2026-08-04 16:42:45,194 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:42:55,440 | Connected. sysid=0 compid=0
+2026-08-04 16:43:19,864 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:43:23,688 | Connected. sysid=1 compid=0
+2026-08-04 16:43:23,688 | Memantau HEARTBEAT terus-menerus. Ctrl+C untuk berhenti.
+2026-08-04 16:43:42,689 | mode=0 armed=False status=3
+2026-08-04 16:44:00,689 | mode=0 armed=False status=3
+2026-08-04 16:44:13,825 | Dihentikan oleh user.
+2026-08-04 16:44:18,796 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:44:28,936 | Connected. sysid=0 compid=0
+2026-08-04 16:46:18,764 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:46:18,778 | Connected. sysid=1 compid=0
+2026-08-04 16:46:18,778 | type=1 autopilot=3 base_mode=81 custom_mode=0 system_status=3
+2026-08-04 16:46:18,778 | ARMED: False
+2026-08-04 16:58:11,030 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:58:11,045 | Connected. sysid=1 compid=0
+2026-08-04 16:58:23,089 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:58:23,105 | Connected. sysid=1 compid=0
+2026-08-04 16:58:23,105 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 16:58:23,105 | [WIRE RAW PYMAVLINK HB] srcSystem=1 srcComponent=1
+2026-08-04 16:58:23,105 | type=1 autopilot=3 base_mode=81 custom_mode=0 system_status=3
+2026-08-04 16:58:23,105 | ARMED: False
+2026-08-04 16:58:35,835 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:58:35,848 | Connected. sysid=1 compid=1
+2026-08-04 16:58:35,848 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 16:58:35,848 | [WIRE RAW PYMAVLINK HB] srcSystem=1 srcComponent=1
+2026-08-04 16:58:35,848 | type=1 autopilot=3 base_mode=81 custom_mode=0 system_status=3
+2026-08-04 16:58:35,848 | ARMED: False
+2026-08-04 16:58:53,221 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:58:53,233 | Connected. sysid=1 compid=1
+2026-08-04 16:58:53,234 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 16:58:53,234 | Listening on serial for 15 seconds to discover all MAVLink message types...
+2026-08-04 16:59:08,477 | 
+=== MAVLINK MESSAGE DISCOVERY SUMMARY (15.2s) ===
+2026-08-04 16:59:08,478 | Message Type                   | Count    | Rate (Hz) 
+2026-08-04 16:59:08,478 | ------------------------------------------------------
+2026-08-04 16:59:08,478 | AHRS                           | 68       | 4.46      
+2026-08-04 16:59:08,478 | ATTITUDE                       | 67       | 4.40      
+2026-08-04 16:59:08,478 | GLOBAL_POSITION_INT            | 67       | 4.40      
+2026-08-04 16:59:08,478 | VFR_HUD                        | 67       | 4.40      
+2026-08-04 16:59:08,478 | SYS_STATUS                     | 67       | 4.40      
+2026-08-04 16:59:08,478 | POWER_STATUS                   | 67       | 4.40      
+2026-08-04 16:59:08,478 | MEMINFO                        | 67       | 4.40      
+2026-08-04 16:59:08,478 | MISSION_CURRENT                | 67       | 4.40      
+2026-08-04 16:59:08,478 | SERVO_OUTPUT_RAW               | 67       | 4.40      
+2026-08-04 16:59:08,478 | RC_CHANNELS                    | 67       | 4.40      
+2026-08-04 16:59:08,478 | RAW_IMU                        | 67       | 4.40      
+2026-08-04 16:59:08,478 | SCALED_PRESSURE                | 67       | 4.40      
+2026-08-04 16:59:08,478 | SYSTEM_TIME                    | 67       | 4.40      
+2026-08-04 16:59:08,478 | WIND                           | 67       | 4.40      
+2026-08-04 16:59:08,478 | TERRAIN_REPORT                 | 67       | 4.40      
+2026-08-04 16:59:08,478 | VIBRATION                      | 67       | 4.40      
+2026-08-04 16:59:08,478 | AOA_SSA                        | 67       | 4.40      
+2026-08-04 16:59:08,478 | MCU_STATUS                     | 67       | 4.40      
+2026-08-04 16:59:08,478 | UNKNOWN_295                    | 67       | 4.40      
+2026-08-04 16:59:08,478 | HEARTBEAT                      | 17       | 1.12      
+2026-08-04 16:59:08,478 | TIMESYNC                       | 2        | 0.13      
+2026-08-04 16:59:08,478 | PARAM_VALUE                    | 1        | 0.07      
+2026-08-04 16:59:08,478 | STATUSTEXT                     | 1        | 0.07      
+2026-08-04 16:59:14,950 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:59:14,957 | Connected. sysid=1 compid=1
+2026-08-04 16:59:14,958 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 16:59:14,958 | Requesting full parameter list (PARAM_REQUEST_LIST)...
+2026-08-04 16:59:15,058 | Fetched 50 / 1111 params... (latest: THROTTLE_NUDGE=1.0)
+2026-08-04 16:59:15,158 | Fetched 100 / 1111 params... (latest: BARO3_DEVID=0.0)
+2026-08-04 16:59:15,257 | Fetched 150 / 1111 params... (latest: RNGFND_LANDING=0.0)
+2026-08-04 16:59:15,358 | Fetched 200 / 1111 params... (latest: Q_P_D_ACC_SMAX=0.0)
+2026-08-04 16:59:15,557 | Fetched 250 / 1111 params... (latest: Q_LOIT_BRK_JRK_M=2.5)
+2026-08-04 16:59:15,757 | Fetched 300 / 1111 params... (latest: Q_A_ANG_RLL_P=4.5)
+2026-08-04 16:59:15,957 | Fetched 350 / 1111 params... (latest: Q_A_RAT_YAW_SMAX=50.0)
+2026-08-04 16:59:16,056 | Fetched 400 / 1111 params... (latest: YAW_RATE_ENABLE=0.0)
+2026-08-04 16:59:16,156 | Fetched 450 / 1111 params... (latest: COMPASS_ODI_Z=0.0)
+2026-08-04 16:59:16,257 | Fetched 500 / 1111 params... (latest: INS_USE=1.0)
+2026-08-04 16:59:16,356 | Fetched 550 / 1111 params... (latest: TECS_INTEG_GAIN=0.30000001192092896)
+2026-08-04 16:59:16,358 | Fetched 600 / 1111 params... (latest: BRD_SD_MISSION=0.0)
+2026-08-04 16:59:16,459 | Fetched 650 / 1111 params... (latest: EK3_BCN_M_NSE=1.0)
+2026-08-04 16:59:16,657 | Fetched 700 / 1111 params... (latest: RSSI_CHAN_HIGH=2000.0)
+2026-08-04 16:59:16,757 | Fetched 750 / 1111 params... (latest: SERVO8_REVERSED=0.0)
+2026-08-04 16:59:16,957 | Fetched 800 / 1111 params... (latest: SERVO_BLH_DEBUG=0.0)
+2026-08-04 16:59:17,357 | Fetched 850 / 1111 params... (latest: RC7_MIN=988.0)
+2026-08-04 16:59:17,857 | Fetched 900 / 1111 params... (latest: RC15_MAX=1900.0)
+2026-08-04 16:59:18,457 | Fetched 950 / 1111 params... (latest: PLND_ENABLED=0.0)
+2026-08-04 16:59:18,657 | Fetched 1000 / 1111 params... (latest: ARSPD_OFF_PCNT=0.0)
+2026-08-04 16:59:18,857 | Fetched 1050 / 1111 params... (latest: LOG_FILE_BUFSIZE=172.0)
+2026-08-04 16:59:19,156 | Fetched 1100 / 1111 params... (latest: MAV1_OPTIONS=0.0)
+2026-08-04 16:59:19,157 | Fetched 1111 / 1111 params... (latest: MAV2_OPTIONS=0.0)
+2026-08-04 16:59:23,209 | Finished fetching parameters. Total retrieved: 1111
+2026-08-04 16:59:23,212 | Full parameter list dumped to: /Users/aldriknoel/gcs/gcs-telemetry-bridge/scripts/params_dump.txt
+2026-08-04 16:59:23,212 | 
+=== TARGET PARAMETER VALUES ===
+2026-08-04 16:59:23,212 |   Q_ENABLE        = 1.0
+2026-08-04 16:59:23,212 |   Q_RTL_MODE      = 0.0
+2026-08-04 16:59:23,212 |   FRAME_CLASS     = NOT_FOUND
+2026-08-04 16:59:23,212 |   GPS_TYPE        = NOT_FOUND
+2026-08-04 16:59:23,212 |   BATT_MONITOR    = 0.0
+2026-08-04 16:59:33,502 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 16:59:33,525 | Connected. sysid=1 compid=1
+2026-08-04 16:59:33,525 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 16:59:34,026 | Sensor present bitmask:  320928799
+2026-08-04 16:59:34,026 | Sensor enabled bitmask:  270565391
+2026-08-04 16:59:34,026 | Sensor health bitmask:   53510159
+2026-08-04 16:59:34,026 | Battery: 0mV, -1%
+2026-08-04 16:59:34,026 | 
+=== PROGRAMMATIC SYS_STATUS SENSOR DECODER ===
+2026-08-04 16:59:34,026 | Sensor Name                      | Present | Enabled | Healthy
+2026-08-04 16:59:34,026 | --------------------------------------------------------------
+2026-08-04 16:59:34,026 | 3D_GYRO                          | True    | True    | True   
+2026-08-04 16:59:34,026 | 3D_ACCEL                         | True    | True    | True   
+2026-08-04 16:59:34,026 | 3D_MAG                           | True    | True    | True   
+2026-08-04 16:59:34,026 | ABSOLUTE_PRESSURE                | True    | True    | True   
+2026-08-04 16:59:34,026 | DIFFERENTIAL_PRESSURE            | True    | False   | False  
+2026-08-04 16:59:34,026 | GPS                              | False   | False   | False  
+2026-08-04 16:59:34,026 | OPTICAL_FLOW                     | False   | False   | False  
+2026-08-04 16:59:34,026 | VISION_POSITION                  | False   | False   | False  
+2026-08-04 16:59:34,026 | LASER_POSITION                   | False   | False   | False  
+2026-08-04 16:59:34,026 | EXTERNAL_GROUND_TRUTH            | False   | False   | False  
+2026-08-04 16:59:34,026 | ANGULAR_RATE_CONTROL             | True    | False   | False  
+2026-08-04 16:59:34,026 | ATTITUDE_STABILIZATION           | True    | False   | False  
+2026-08-04 16:59:34,026 | YAW_POSITION                     | True    | False   | False  
+2026-08-04 16:59:34,026 | Z_ALTITUDE_CONTROL               | True    | False   | False  
+2026-08-04 16:59:34,027 | XY_POSITION_CONTROL              | True    | False   | False  
+2026-08-04 16:59:34,027 | MOTOR_OUTPUTS                    | True    | True    | True   
+2026-08-04 16:59:34,027 | RC_RECEIVER                      | False   | False   | False  
+2026-08-04 16:59:34,027 | 3D_GYRO2                         | False   | False   | False  
+2026-08-04 16:59:34,027 | 3D_ACCEL2                        | False   | False   | False  
+2026-08-04 16:59:34,027 | 3D_MAG2                          | False   | False   | False  
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_GEOFENCE          | False   | False   | True   
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_AHRS              | True    | True    | True   
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_TERRAIN           | False   | False   | False  
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_REVERSE_MOTOR     | False   | False   | False  
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_LOGGING           | True    | False   | True   
+2026-08-04 16:59:34,027 | BATTERY                          | True    | False   | True   
+2026-08-04 16:59:34,027 | PROXIMITY                        | False   | False   | False  
+2026-08-04 16:59:34,027 | SATCOM                           | False   | False   | False  
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_PREARM_CHECK      | True    | True    | False  
+2026-08-04 16:59:34,027 | MAV_SYS_STATUS_OBSTACLE_AVOIDANCE | False   | False   | False  
+2026-08-04 16:59:34,027 | PROPULSION                       | False   | False   | False  
+2026-08-04 16:59:34,027 | ENUM_END                         | True    | True    | True   
+2026-08-04 16:59:39,267 | Tidak ada GPS_RAW_INT diterima dalam 5 detik.
+2026-08-04 16:59:44,268 | Tidak ada EKF_STATUS_REPORT diterima dalam 5 detik.
+2026-08-04 17:11:23,438 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 17:19:25,244 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 17:19:25,258 | Connected. sysid=1 compid=1
+2026-08-04 17:19:25,258 | [WIRE RAW PYMAVLINK] srcSystem=1 srcComponent=1 msgId=0
+2026-08-04 17:19:25,258 | Memantau HEARTBEAT terus-menerus. Ctrl+C untuk berhenti.
+2026-08-04 17:19:25,259 | mode=0 armed=False status=3
+2026-08-04 17:19:25,260 | mode=0 armed=False status=3
+2026-08-04 17:19:25,260 | mode=0 armed=False status=3
+2026-08-04 17:19:25,261 | mode=0 armed=False status=3
+2026-08-04 17:19:25,262 | mode=0 armed=False status=3
+2026-08-04 17:19:25,263 | mode=0 armed=False status=3
+2026-08-04 17:19:25,263 | mode=0 armed=False status=3
+2026-08-04 17:19:25,264 | mode=0 armed=False status=3
+2026-08-04 17:19:25,265 | mode=0 armed=False status=3
+2026-08-04 17:19:25,265 | mode=0 armed=False status=3
+2026-08-04 17:19:25,266 | mode=0 armed=False status=3
+2026-08-04 17:19:25,267 | mode=0 armed=False status=3
+2026-08-04 17:19:25,268 | mode=0 armed=False status=3
+2026-08-04 17:19:25,268 | mode=0 armed=False status=3
+2026-08-04 17:19:25,269 | mode=0 armed=False status=3
+2026-08-04 17:19:25,270 | mode=0 armed=False status=3
+2026-08-04 17:19:25,271 | mode=0 armed=False status=3
+2026-08-04 17:19:25,271 | mode=0 armed=False status=3
+2026-08-04 17:19:25,272 | mode=0 armed=False status=3
+2026-08-04 17:19:25,274 | mode=0 armed=False status=3
+2026-08-04 17:19:25,275 | mode=0 armed=False status=3
+2026-08-04 17:19:25,276 | mode=0 armed=False status=3
+2026-08-04 17:19:25,277 | mode=0 armed=False status=3
+2026-08-04 17:19:25,278 | mode=0 armed=False status=3
+2026-08-04 17:19:25,279 | mode=0 armed=False status=3
+2026-08-04 17:19:25,280 | mode=0 armed=False status=3
+2026-08-04 17:19:25,282 | mode=0 armed=False status=3
+2026-08-04 17:19:25,283 | mode=0 armed=False status=3
+2026-08-04 17:19:25,283 | mode=0 armed=False status=3
+2026-08-04 17:19:25,285 | mode=0 armed=False status=3
+2026-08-04 17:19:25,285 | mode=0 armed=False status=3
+2026-08-04 17:19:25,287 | mode=0 armed=False status=3
+2026-08-04 17:19:25,288 | mode=0 armed=False status=3
+2026-08-04 17:19:25,289 | mode=0 armed=False status=3
+2026-08-04 17:19:25,290 | mode=0 armed=False status=3
+2026-08-04 17:19:25,291 | mode=0 armed=False status=3
+2026-08-04 17:19:25,291 | mode=0 armed=False status=3
+2026-08-04 17:19:25,292 | mode=0 armed=False status=3
+2026-08-04 17:19:25,293 | mode=0 armed=False status=3
+2026-08-04 17:19:25,294 | mode=0 armed=False status=3
+2026-08-04 17:19:25,295 | mode=0 armed=False status=3
+2026-08-04 17:19:25,296 | mode=0 armed=False status=3
+2026-08-04 17:19:25,297 | mode=0 armed=False status=3
+2026-08-04 17:19:25,298 | mode=0 armed=False status=3
+2026-08-04 17:19:25,298 | mode=0 armed=False status=3
+2026-08-04 17:19:25,299 | mode=0 armed=False status=3
+2026-08-04 17:19:25,300 | mode=0 armed=False status=3
+2026-08-04 17:19:25,301 | mode=0 armed=False status=3
+2026-08-04 17:19:25,302 | mode=0 armed=False status=3
+2026-08-04 17:19:25,303 | mode=0 armed=False status=3
+2026-08-04 17:19:25,304 | mode=0 armed=False status=3
+2026-08-04 17:19:25,305 | mode=0 armed=False status=3
+2026-08-04 17:19:25,306 | mode=0 armed=False status=3
+2026-08-04 17:19:25,307 | mode=0 armed=False status=3
+2026-08-04 17:19:25,309 | mode=0 armed=False status=3
+2026-08-04 17:19:25,310 | mode=0 armed=False status=3
+2026-08-04 17:19:25,311 | mode=0 armed=False status=3
+2026-08-04 17:19:25,312 | mode=0 armed=False status=3
+2026-08-04 17:19:25,313 | mode=0 armed=False status=3
+2026-08-04 17:19:25,313 | mode=0 armed=False status=3
+2026-08-04 17:19:25,314 | mode=0 armed=False status=3
+2026-08-04 17:19:25,315 | mode=0 armed=False status=3
+2026-08-04 17:19:25,316 | mode=0 armed=False status=3
+2026-08-04 17:19:25,317 | mode=0 armed=False status=3
+2026-08-04 17:19:25,317 | mode=0 armed=False status=3
+2026-08-04 17:19:25,318 | mode=0 armed=False status=3
+2026-08-04 17:19:25,319 | mode=0 armed=False status=3
+2026-08-04 17:19:25,320 | mode=0 armed=False status=3
+2026-08-04 17:19:25,321 | mode=0 armed=False status=3
+2026-08-04 17:19:25,321 | mode=0 armed=False status=3
+2026-08-04 17:19:25,322 | mode=0 armed=False status=3
+2026-08-04 17:19:25,323 | mode=0 armed=False status=3
+2026-08-04 17:19:25,324 | mode=0 armed=False status=3
+2026-08-04 17:19:25,325 | mode=0 armed=False status=3
+2026-08-04 17:19:25,325 | mode=0 armed=False status=3
+2026-08-04 17:19:25,326 | mode=0 armed=False status=3
+2026-08-04 17:19:25,327 | mode=0 armed=False status=3
+2026-08-04 17:19:25,328 | mode=0 armed=False status=3
+2026-08-04 17:19:25,329 | mode=0 armed=False status=3
+2026-08-04 17:19:25,329 | mode=0 armed=False status=3
+2026-08-04 17:19:25,330 | mode=0 armed=False status=3
+2026-08-04 17:19:25,331 | mode=0 armed=False status=3
+2026-08-04 17:19:25,332 | mode=0 armed=False status=3
+2026-08-04 17:19:25,333 | mode=0 armed=False status=3
+2026-08-04 17:19:25,333 | mode=0 armed=False status=3
+2026-08-04 17:19:25,334 | mode=0 armed=False status=3
+2026-08-04 17:19:25,335 | mode=0 armed=False status=3
+2026-08-04 17:19:25,336 | mode=0 armed=False status=3
+2026-08-04 17:19:25,337 | mode=0 armed=False status=3
+2026-08-04 17:19:25,337 | mode=0 armed=False status=3
+2026-08-04 17:19:25,338 | mode=0 armed=False status=3
+2026-08-04 17:19:25,339 | mode=0 armed=False status=3
+2026-08-04 17:19:25,340 | mode=0 armed=False status=3
+2026-08-04 17:19:25,341 | mode=0 armed=False status=3
+2026-08-04 17:19:25,341 | mode=0 armed=False status=3
+2026-08-04 17:19:25,342 | mode=0 armed=False status=3
+2026-08-04 17:19:25,343 | mode=0 armed=False status=3
+2026-08-04 17:19:25,344 | mode=0 armed=False status=3
+2026-08-04 17:19:25,345 | mode=0 armed=False status=3
+2026-08-04 17:19:25,346 | mode=0 armed=False status=3
+2026-08-04 17:19:25,346 | mode=0 armed=False status=3
+2026-08-04 17:19:25,347 | mode=0 armed=False status=3
+2026-08-04 17:19:25,348 | mode=0 armed=False status=3
+2026-08-04 17:19:25,349 | mode=0 armed=False status=3
+2026-08-04 17:19:25,350 | mode=0 armed=False status=3
+2026-08-04 17:19:25,350 | mode=0 armed=False status=3
+2026-08-04 17:19:25,351 | mode=0 armed=False status=3
+2026-08-04 17:19:25,352 | mode=0 armed=False status=3
+2026-08-04 17:19:25,353 | mode=0 armed=False status=3
+2026-08-04 17:19:25,354 | mode=0 armed=False status=3
+2026-08-04 17:19:25,354 | mode=0 armed=False status=3
+2026-08-04 17:19:25,355 | mode=0 armed=False status=3
+2026-08-04 17:19:25,356 | mode=0 armed=False status=3
+2026-08-04 17:19:25,357 | mode=0 armed=False status=3
+2026-08-04 17:19:25,358 | mode=0 armed=False status=3
+2026-08-04 17:19:25,358 | mode=0 armed=False status=3
+2026-08-04 17:19:25,359 | mode=0 armed=False status=3
+2026-08-04 17:19:25,360 | mode=0 armed=False status=3
+2026-08-04 17:19:25,361 | mode=0 armed=False status=3
+2026-08-04 17:19:25,362 | mode=0 armed=False status=3
+2026-08-04 17:19:25,363 | mode=0 armed=False status=3
+2026-08-04 17:19:25,363 | mode=0 armed=False status=3
+2026-08-04 17:19:25,364 | mode=0 armed=False status=3
+2026-08-04 17:19:25,365 | mode=0 armed=False status=3
+2026-08-04 17:19:25,366 | mode=0 armed=False status=3
+2026-08-04 17:19:25,367 | mode=0 armed=False status=3
+2026-08-04 17:19:25,367 | mode=0 armed=False status=3
+2026-08-04 17:19:25,368 | mode=0 armed=False status=3
+2026-08-04 17:19:25,369 | mode=0 armed=False status=3
+2026-08-04 17:19:25,370 | mode=0 armed=False status=3
+2026-08-04 17:19:25,371 | mode=0 armed=False status=3
+2026-08-04 17:19:25,372 | mode=0 armed=False status=3
+2026-08-04 17:19:25,372 | mode=0 armed=False status=3
+2026-08-04 17:19:25,373 | mode=0 armed=False status=3
+2026-08-04 17:19:25,374 | mode=0 armed=False status=3
+2026-08-04 17:19:25,375 | mode=0 armed=False status=3
+2026-08-04 17:19:25,376 | mode=0 armed=False status=3
+2026-08-04 17:19:25,377 | mode=0 armed=False status=3
+2026-08-04 17:46:36,158 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
+2026-08-04 17:55:19,932 | Connecting to /dev/tty.usbmodem3101 @ 115200 baud...
