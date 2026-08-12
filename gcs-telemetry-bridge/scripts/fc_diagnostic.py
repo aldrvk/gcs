@@ -9,6 +9,7 @@ Cara pakai:
     python3 fc_diagnostic.py discover [sec]  # listen & log semua message type yang diterima
     python3 fc_diagnostic.py params         # fetch & dump semua parameter ke params_dump.txt
     python3 fc_diagnostic.py setmode 19     # ganti mode ke nomor tertentu
+    python3 fc_diagnostic.py setparam GPS1_TYPE 1   # set 1 parameter di FC
     python3 fc_diagnostic.py watch          # pantau heartbeat terus-menerus (Ctrl+C berhenti)
 """
 
@@ -19,8 +20,19 @@ import logging
 from datetime import datetime
 from pymavlink import mavutil
 
-PORT = '/dev/tty.usbmodem3101'
-BAUD = 115200
+# ── CHANGED: FC is no longer wired directly to this Mac. ──
+# FC → Raspberry Pi (USB serial) → Rpanion (mavlink-router) → forwards
+# via UDP to this Mac's ZeroTier IP. server.js/GCS already listens on
+# port 14550, so this diagnostic script uses a SEPARATE port (14551)
+# added as an extra "Telemetry Destination" in Rpanion's Flight
+# Controller page — this way it runs independently without stealing
+# packets from the live GCS.
+#
+# Old direct-serial config (kept for reference / rollback):
+# PORT = '/dev/tty.usbmodem3101'
+# BAUD = 115200
+UDP_LISTEN = 'udpin:0.0.0.0:14551'
+
 # Write log next to this script, not cwd
 LOGFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fc_diagnostic.log')
 
@@ -36,9 +48,12 @@ log = logging.getLogger()
 
 
 def connect():
-    log.info(f'Connecting to {PORT} @ {BAUD} baud...')
-    conn = mavutil.mavlink_connection(PORT, baud=BAUD)
-    hb = conn.wait_heartbeat(timeout=10)
+    log.info(f'Listening on {UDP_LISTEN} (forwarded from Raspberry Pi via Rpanion)...')
+    conn = mavutil.mavlink_connection(UDP_LISTEN)
+    # Longer timeout than the old serial version: there's now a Pi +
+    # network hop in between, so allow a bit more time for the first
+    # HEARTBEAT to arrive.
+    hb = conn.wait_heartbeat(timeout=15)
     if hb:
         conn.target_system = hb.get_srcSystem()
         conn.target_component = hb.get_srcComponent()
@@ -169,6 +184,46 @@ def cmd_params(conn):
     return params
 
 
+def cmd_getparam(conn, param_name):
+    flush_buffer(conn)
+    log.info(f'Meminta nilai saat ini: {param_name}')
+    conn.mav.param_request_read_send(
+        conn.target_system, conn.target_component,
+        param_name.encode('utf-8'), -1
+    )
+    for _ in range(10):
+        msg = conn.recv_match(type='PARAM_VALUE', blocking=True, timeout=2)
+        if msg:
+            name = msg.param_id.rstrip('\x00') if isinstance(msg.param_id, str) else msg.param_id.decode('utf-8', errors='ignore').rstrip('\x00')
+            if name == param_name:
+                log.info(f'NILAI SAAT INI: {param_name} = {msg.param_value}')
+                return msg.param_value
+    log.warning(f'Tidak dapat balasan untuk {param_name}.')
+    return None
+
+
+def cmd_setparam(conn, param_name, param_value):
+    flush_buffer(conn)
+    val = float(param_value)
+    log.info(f'Mengirim PARAM_SET: {param_name} = {val}')
+    conn.mav.param_set_send(
+        conn.target_system, conn.target_component,
+        param_name.encode('utf-8'),
+        val,
+        mavutil.mavlink.MAV_PARAM_TYPE_REAL32
+    )
+    # FC harus echo balik PARAM_VALUE sebagai konfirmasi param benar-benar tersimpan
+    for _ in range(10):
+        msg = conn.recv_match(type='PARAM_VALUE', blocking=True, timeout=2)
+        if msg:
+            name = msg.param_id.rstrip('\x00') if isinstance(msg.param_id, str) else msg.param_id.decode('utf-8', errors='ignore').rstrip('\x00')
+            if name == param_name:
+                log.info(f'DIKONFIRMASI: {param_name} = {msg.param_value}')
+                return True
+    log.warning(f'TIDAK ADA KONFIRMASI untuk {param_name} — kemungkinan gagal tersimpan. Cek manual.')
+    return False
+
+
 def cmd_setmode(conn, mode_num):
     flush_buffer(conn)
     log.info(f'Mengirim SET_MODE ke custom_mode={mode_num}')
@@ -209,6 +264,16 @@ def main():
         cmd_discover(conn, duration)
     elif action == 'params':
         cmd_params(conn)
+    elif action == 'getparam':
+        if len(sys.argv) < 3:
+            print('Butuh nama param, contoh: python3 fc_diagnostic.py getparam GPS1_TYPE')
+            sys.exit(1)
+        cmd_getparam(conn, sys.argv[2])
+    elif action == 'setparam':
+        if len(sys.argv) < 4:
+            print('Butuh nama param + nilai, contoh: python3 fc_diagnostic.py setparam GPS1_TYPE 1')
+            sys.exit(1)
+        cmd_setparam(conn, sys.argv[2], sys.argv[3])
     elif action == 'setmode':
         if len(sys.argv) < 3:
             print('Butuh nomor mode, contoh: python3 fc_diagnostic.py setmode 0')
