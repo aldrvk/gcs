@@ -36,7 +36,7 @@ node server.js
 | `WS_PORT` | `8080` | HTTP REST and WebSocket server port |
 | `TRANSMISSION_RATE` | `100` | Telemetry WebSocket broadcast interval (ms) |
 | `LOGIN_PIN` | *(required)* | 6-digit operator PIN for login authentication |
-| `JWT_SECRET` | *(auto-generated)* | Secret key for signing session tokens |
+| `JWT_SECRET` | *(required)* | Secret key for signing session tokens |
 
 ---
 

@@ -29,9 +29,20 @@ const SERIAL_PORT = process.env.SERIAL_PORT || null;
 const SERIAL_BAUD = parseInt(process.env.SERIAL_BAUD, 10) || 115200;
 
 // Sprint 4: JWT Authentication — replaces static GCS_AUTH_TOKEN
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
-const LOGIN_PIN = process.env.LOGIN_PIN || '123456';
+const JWT_SECRET = process.env.JWT_SECRET;
+const LOGIN_PIN = process.env.LOGIN_PIN;
+if (!JWT_SECRET || !LOGIN_PIN) {
+  console.error('JWT_SECRET and LOGIN_PIN must be set in .env');
+  process.exit(1);
+}
 const JWT_EXPIRY = '24h';
+
+// YOLO Integration: Shared-secret token for internal Pi-to-server WS connections
+// The Python inference script on the Raspberry Pi connects via /internal?token=<value>
+const INTERNAL_WS_TOKEN = process.env.INTERNAL_WS_TOKEN || '';
+if (!INTERNAL_WS_TOKEN) {
+    console.warn('[⚠ SECURITY] INTERNAL_WS_TOKEN is not set in .env — /internal WebSocket path will REJECT all connections until configured.');
+}
 
 // Validate discovery mode
 if (DISCOVERY_MODE === 'static' && !SITL_HOST) {
@@ -864,7 +875,7 @@ function broadcastToWeb(payload) {
     if (!wss) return; // Server not yet ready (e.g., during port recovery)
     const json = JSON.stringify(payload);
     wss.clients.forEach((c) => {
-        if (c.readyState === WebSocket.OPEN) {
+        if (c.readyState === WebSocket.OPEN && !c._isInternalClient) {
             // P-03: Skip slow clients to prevent server-side memory growth
             if (c.bufferedAmount > WS_BUFFER_HIGH_WATER) return;
             c.send(json);
@@ -1201,6 +1212,27 @@ function startWebSocketServer(port, retried = false) {
     verifyClient: (info, cb) => {
       const url = new URL(info.req.url, `http://${info.req.headers.host}`);
       const token = url.searchParams.get('token');
+      const isInternalPath = url.pathname === '/internal';
+
+      // ── /internal path: shared-secret token auth (for Python YOLO client on Pi) ──
+      if (isInternalPath) {
+        if (!INTERNAL_WS_TOKEN) {
+          console.warn(`[WS] /internal REJECTED from ${info.req.socket.remoteAddress} — INTERNAL_WS_TOKEN not configured on server`);
+          cb(false, 403, 'Internal token not configured');
+          return;
+        }
+        if (token === INTERNAL_WS_TOKEN) {
+          // Tag the request so setupWebSocketHandlers can identify internal clients
+          info.req._isInternalClient = true;
+          cb(true);
+        } else {
+          console.warn(`[WS] /internal REJECTED from ${info.req.socket.remoteAddress} — invalid internal token`);
+          cb(false, 401, 'Invalid internal token');
+        }
+        return;
+      }
+
+      // ── Default path: JWT auth (for frontend browser clients) ──
       if (!token) {
         console.warn(`[WS] AUTH REJECTED from ${info.req.socket.remoteAddress} — no token provided`);
         cb(false, 401, 'Unauthorized');
@@ -1250,13 +1282,31 @@ startWebSocketServer(WS_PORT);
 
 function setupWebSocketHandlers(server) {
   server.on('connection', (ws, req) => {
-    // Sprint 4: JWT is now verified by verifyClient during HTTP upgrade.
-    // If we reach here, the JWT has already been validated.
-    console.log(`[WS] Frontend connected from ${req.socket.remoteAddress} (JWT authenticated)`);
+    // Tag internal clients (Python YOLO inference script on the Pi)
+    if (req._isInternalClient) {
+      ws._isInternalClient = true;
+      console.log(`[WS] Internal client connected from ${req.socket.remoteAddress} (shared-secret authenticated)`);
+    } else {
+      // Sprint 4: JWT is now verified by verifyClient during HTTP upgrade.
+      console.log(`[WS] Frontend connected from ${req.socket.remoteAddress} (JWT authenticated)`);
+    }
 
     ws.on('message', (raw) => {
         try {
             const d = JSON.parse(raw);
+            // ── YOLO Integration: Relay victim_detections from internal client to all frontend clients ──
+            if (d.type === 'victim_detections' && ws._isInternalClient) {
+                const relayJson = JSON.stringify(d);
+                wss.clients.forEach((c) => {
+                    if (c !== ws && c.readyState === WebSocket.OPEN && !c._isInternalClient) {
+                        if (c.bufferedAmount > WS_BUFFER_HIGH_WATER) return;
+                        c.send(relayJson);
+                    }
+                });
+                return; // Don't fall through to the command switch below
+            }
+            if (ws._isInternalClient) return; // Internal clients may only send detections, never flight commands
+
             console.log(`[WS] ←`, d);
             switch (d.action) {
                 case 'PING':
