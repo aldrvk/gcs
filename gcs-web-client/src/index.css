@@ -1,0 +1,1209 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", "Fira Code", Consolas, monospace;
+
+  --color-slate-950: #0a0c10;
+  --color-slate-900: #0f1117;
+  --color-slate-850: #131620;
+  --color-slate-800: #1a1d2b;
+  --color-slate-700: #252a3a;
+  --color-slate-600: #3a3f52;
+  --color-slate-500: #5a5f72;
+  --color-slate-400: #8b8fa2;
+  --color-slate-300: #b0b4c5;
+
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-amber-400: #fbbf24;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  .dark body {
+    background: var(--color-slate-950);
+    color: #e2e8f0;
+  }
+
+  #root {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Touch device hardening ───────────────────────── */
+
+  /* Prevent native pull-to-refresh and overscroll on the entire app */
+  html, body, #root {
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: auto;
+  }
+
+  /* Prevent accidental text selection on HUD panels during flight ops */
+  .glass-panel,
+  .cmd-btn,
+  [class*="pointer-events-auto"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Ensure HUD overlay container doesn't intercept map pinch/pan */
+  .pointer-events-none {
+    touch-action: none;
+  }
+
+  /* Critical command buttons: enforce minimum 44px touch target (Apple HIG / MIL-STD) */
+  .cmd-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ── Keyframes ─────────────────────────────────────── */
+
+@keyframes pulse-red {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.2); }
+  50% { box-shadow: 0 0 25px rgba(239, 68, 68, 0.5), 0 0 50px rgba(239, 68, 68, 0.2); }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes bat-hazard {
+  0%, 100% {
+    transform: scale(1);
+    border-color: rgba(239, 68, 68, 0.2);
+  }
+  50% {
+    transform: scale(1.02);
+    border-color: rgba(239, 68, 68, 0.6);
+  }
+}
+
+.animate-pulse-red {
+  animation: pulse-red 0.9s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+  animation: spin-slow 2.5s linear infinite;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.35s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out both;
+}
+
+.animate-bat-hazard {
+  animation: bat-hazard 1.2s ease-in-out infinite;
+}
+
+/* ── Gauge ring ────────────────────────────────────── */
+
+.gauge-ring {
+  transition: stroke-dashoffset 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Leaflet map overrides ─────────────────────────── */
+
+.leaflet-container {
+  background: #f1f5f9 !important;
+  font-family: var(--font-sans) !important;
+}
+
+.dark .leaflet-container {
+  background: #0a0c10 !important;
+}
+
+.leaflet-control-zoom {
+  border: none !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+
+.dark .leaflet-control-zoom {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+.leaflet-control-zoom a {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #334155 !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  transition: all 0.2s ease !important;
+  border-radius: 6px !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: #f8fafc !important;
+  color: #2563eb !important;
+}
+
+.dark .leaflet-control-zoom a {
+  background: rgba(15, 17, 23, 0.85) !important;
+  backdrop-filter: blur(12px) !important;
+  color: #8b8fa2 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark .leaflet-control-zoom a:hover {
+  background: rgba(26, 29, 43, 0.95) !important;
+  color: #22d3ee !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.8) !important;
+  color: #64748b !important;
+  font-size: 9px !important;
+  border: none !important;
+  padding: 2px 6px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #3b82f6 !important;
+}
+
+.dark .leaflet-control-attribution {
+  background: rgba(10, 12, 16, 0.7) !important;
+  backdrop-filter: blur(8px) !important;
+  color: #3a3f52 !important;
+}
+
+.dark .leaflet-control-attribution a {
+  color: #5a5f72 !important;
+}
+
+/* ── Drone marker ──────────────────────────────────── */
+
+.drone-marker-icon {
+  background: none !important;
+  border: none !important;
+}
+
+.drone-marker-svg {
+  filter: drop-shadow(0 2px 8px rgba(37, 99, 235, 0.25))
+          drop-shadow(0 4px 16px rgba(37, 99, 235, 0.15));
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dark .drone-marker-svg {
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.6))
+          drop-shadow(0 0 25px rgba(34, 211, 238, 0.25));
+}
+
+/* Waypoint marker */
+.waypoint-marker-icon {
+  background: none !important;
+  border: none !important;
+}
+
+/* ── Scrollbar ─────────────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 2px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--color-slate-700);
+}
+
+/* ── Glass panel (Day mode default corporate panel) ── */
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 18px -2px rgba(15, 23, 42, 0.05),
+              0 2px 6px -1px rgba(15, 23, 42, 0.03);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Dark mode panel override ───────────────────────── */
+
+.dark .glass-panel {
+  background: rgba(10, 12, 16, 0.65);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4),
+              inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* ── Flight Control Command Buttons ────────────────── */
+
+.cmd-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid;
+  outline: none;
+}
+
+.cmd-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.cmd-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.cmd-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Primary (Takeoff) */
+.cmd-btn-primary {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  border-color: rgba(37, 99, 235, 0.3);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.cmd-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4),
+              inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.dark .cmd-btn-primary {
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  border-color: rgba(14, 165, 233, 0.3);
+  box-shadow: 0 2px 12px rgba(14, 165, 233, 0.3),
+              inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.dark .cmd-btn-primary:hover:not(:disabled) {
+  box-shadow: 0 4px 20px rgba(14, 165, 233, 0.5),
+              inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Default (Guided, Loiter) */
+.cmd-btn-default {
+  background: #f8fafc;
+  color: #334155;
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.cmd-btn-default:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.dark .cmd-btn-default {
+  background: rgba(30, 33, 48, 0.8);
+  color: #94a3b8;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.dark .cmd-btn-default:hover:not(:disabled) {
+  background: rgba(40, 44, 62, 0.9);
+  color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Auto Mode */
+.cmd-btn-auto {
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #ffffff;
+  border-color: rgba(5, 150, 105, 0.3);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.cmd-btn-auto:hover:not(:disabled) {
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 4px 16px rgba(5, 150, 105, 0.4);
+}
+
+.dark .cmd-btn-auto {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: rgba(16, 185, 129, 0.3);
+  box-shadow: 0 2px 12px rgba(16, 185, 129, 0.25);
+}
+
+/* Danger (RTL) */
+.cmd-btn-danger {
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  color: #ffffff;
+  border-color: rgba(220, 38, 38, 0.3);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.cmd-btn-danger:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.45);
+}
+
+.dark .cmd-btn-danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: rgba(239, 68, 68, 0.3);
+  box-shadow: 0 2px 12px rgba(239, 68, 68, 0.3);
+}
+
+/* Warning (Land) */
+.cmd-btn-warning {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #ffffff;
+  border-color: rgba(217, 119, 6, 0.3);
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.cmd-btn-warning:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4);
+}
+
+.dark .cmd-btn-warning {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  border-color: rgba(245, 158, 11, 0.3);
+  box-shadow: 0 2px 12px rgba(245, 158, 11, 0.3);
+}
+
+/* ── Waypoint Number Labels ───────────────────────── */
+
+.wp-number-container {
+  background: none !important;
+  border: none !important;
+}
+
+.wp-number-label {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.4),
+              0 0 0 3px rgba(217, 119, 6, 0.15);
+  border: 2px solid #ffffff;
+  line-height: 1;
+}
+
+.dark .wp-number-label {
+  border-color: rgba(15, 17, 23, 0.8);
+  box-shadow: 0 2px 12px rgba(245, 158, 11, 0.5),
+              0 0 0 3px rgba(245, 158, 11, 0.15);
+}
+
+/* ── Planning mode pulse ──────────────────────────── */
+
+@keyframes pulse-plan {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+}
+
+.animate-pulse-plan {
+  animation: pulse-plan 2s ease-in-out infinite;
+}
+
+/* ── Range input styling ──────────────────────────── */
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 3px;
+  outline: none;
+}
+
+.dark input[type="range"] {
+  background: #252a3a;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2563eb;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+  border: 2px solid #ffffff;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.dark input[type="range"]::-webkit-slider-thumb {
+  background: #22d3ee;
+  border-color: #0f1117;
+  box-shadow: 0 2px 8px rgba(34, 211, 238, 0.4);
+}
+
+/* ── Waypoint popup override ──────────────────────── */
+
+.waypoint-popup .leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.dark .waypoint-popup .leaflet-popup-content-wrapper {
+  background: #1a1d2b;
+  color: #e2e8f0;
+}
+
+/* ── Error Boundary Fallback ──────────────────────── */
+
+@keyframes eb-scanline {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+@keyframes eb-pulse-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4),
+                0 0 20px rgba(239, 68, 68, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0),
+                0 0 40px rgba(239, 68, 68, 0.25);
+  }
+}
+
+@keyframes eb-flicker {
+  0%, 95%, 100% { opacity: 1; }
+  96% { opacity: 0.6; }
+  97% { opacity: 1; }
+  98% { opacity: 0.4; }
+}
+
+@keyframes eb-fade-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.eb-fallback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #07080c;
+  background-image:
+    linear-gradient(rgba(239, 68, 68, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(239, 68, 68, 0.02) 1px, transparent 1px);
+  background-size: 40px 40px;
+  font-family: var(--font-sans);
+  color: #e2e8f0;
+  z-index: 99999;
+  overflow: hidden;
+}
+
+.eb-fallback::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    transparent 50%,
+    rgba(239, 68, 68, 0.015) 50%
+  );
+  background-size: 100% 4px;
+  pointer-events: none;
+  animation: eb-scanline 8s linear infinite;
+  opacity: 0.6;
+}
+
+.eb-card {
+  position: relative;
+  z-index: 1;
+  max-width: 520px;
+  width: 90vw;
+  text-align: center;
+  padding: 48px 40px;
+  border: 1px solid rgba(239, 68, 68, 0.15);
+  border-radius: 20px;
+  background: rgba(15, 17, 23, 0.85);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow:
+    0 0 60px rgba(239, 68, 68, 0.06),
+    0 24px 80px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: eb-fade-in 0.5s ease-out both;
+}
+
+.eb-hazard-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.08);
+  border: 2px solid rgba(239, 68, 68, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 28px;
+  font-size: 32px;
+  animation: eb-pulse-ring 2s ease-in-out infinite;
+}
+
+.eb-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  color: #ef4444;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  animation: eb-flicker 4s linear infinite;
+  font-family: var(--font-mono);
+}
+
+.eb-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #f87171 0%, #ef4444 50%, #dc2626 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.eb-desc {
+  font-size: 12px;
+  color: #8b8fa2;
+  line-height: 1.7;
+  margin-bottom: 28px;
+  max-width: 400px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.eb-error-box {
+  display: block;
+  font-size: 11px;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.04);
+  border: 1px solid rgba(239, 68, 68, 0.12);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 28px;
+  text-align: left;
+  word-break: break-all;
+  font-family: var(--font-mono);
+  line-height: 1.5;
+}
+
+.eb-reload-btn {
+  padding: 12px 36px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+  color: #ffffff;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  box-shadow:
+    0 4px 16px rgba(220, 38, 38, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  transition: all 0.2s ease;
+}
+
+.eb-reload-btn:hover {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  box-shadow:
+    0 6px 24px rgba(239, 68, 68, 0.4),
+    0 1px 0 rgba(255, 255, 255, 0.1) inset;
+  transform: translateY(-1px);
+}
+
+.eb-reload-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
+}
+
+.eb-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 24px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: #5a5f72;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.eb-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: pulse-red 1.2s ease-in-out infinite;
+}
+
+/* ══════════════════════════════════════════════════════
+ *  RESPONSIVE LAYOUT — Tablet & Mobile Adaptations
+ * ══════════════════════════════════════════════════════ */
+
+/* ── Tablet (≤1024px) ─────────────────────────────── */
+@media (max-width: 1024px) {
+  /* Shrink side panels */
+  .side-panel-left .w-\[180px\],
+  .side-panel-right .w-\[180px\] {
+    width: 150px !important;
+  }
+
+  /* Reduce top bar padding */
+  .top-bar {
+    padding: 8px !important;
+    gap: 8px !important;
+  }
+
+  /* Stack bottom bar items when space is tight */
+  .bottom-bar {
+    flex-wrap: wrap;
+    gap: 6px !important;
+  }
+
+  /* Shrink vehicle console on tablet */
+  .vehicle-console {
+    width: 320px !important;
+    height: 120px !important;
+  }
+
+  /* Mission panel repositions closer to right edge */
+  .mission-panel {
+    right: 160px !important;
+  }
+}
+
+/* ── Mobile (≤640px) ──────────────────────────────── */
+@media (max-width: 640px) {
+  /* Hide side panels entirely — telemetry available via top/bottom HUD */
+  .side-panel-left,
+  .side-panel-right {
+    display: none !important;
+  }
+
+  /* Compact top bar — hide branding, keep critical controls */
+  .top-bar-branding {
+    display: none !important;
+  }
+
+  /* Tighten center badge cluster */
+  .top-bar-center {
+    gap: 4px !important;
+  }
+
+  /* Full-width bottom bar, stack vertically */
+  .bottom-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Vehicle console full-width */
+  .vehicle-console {
+    width: 100% !important;
+    height: 100px !important;
+    max-height: 120px !important;
+  }
+
+  /* Mission planning panel repositions to bottom overlay */
+  .mission-panel {
+    right: 8px !important;
+    left: 8px !important;
+    width: auto !important;
+    top: auto !important;
+    bottom: 200px !important;
+    transform: none !important;
+    max-height: 280px !important;
+  }
+}
+
+/* ── Touch device: larger Leaflet zoom controls ───── */
+@media (pointer: coarse) {
+  .leaflet-control-zoom a {
+    width: 44px !important;
+    height: 44px !important;
+    line-height: 44px !important;
+    font-size: 18px !important;
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+ *  TABLET VIEWPORT FIX (768px – 1279px)
+ *  CSS-only — scoped range ensures zero desktop regression.
+ *  Fixes: Bug A (tab wrapping), Bug B (badge clipping),
+ *         Bug C (telemetry data loss), WCAG 2.5.5 touch targets.
+ * ══════════════════════════════════════════════════════ */
+@media (min-width: 768px) and (max-width: 1279px) {
+
+  /* ── BUG A FIX: Top nav tab text wrapping ────────── */
+
+  /* Prevent text from wrapping inside tab pill buttons
+     ("SAR POD", "COMM RELAY" were breaking onto two lines) */
+  .top-bar button {
+    white-space: nowrap;
+    min-height: 44px;  /* WCAG 2.5.5 touch target */
+  }
+
+  /* Left section (branding + tabs): horizontal scroll when tabs overflow */
+  .top-bar > :first-child {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;        /* Firefox: hide scrollbar */
+    min-width: 0;                 /* Allow flex shrink below content */
+  }
+  .top-bar > :first-child::-webkit-scrollbar {
+    display: none;                /* Chrome/Safari: hide scrollbar */
+  }
+
+  /* ── BUG B FIX: Top-right badge cluster clipping ── */
+
+  /* Top bar: enable wrapping so center badges flow to row 2,
+     keeping left (branding+tabs) and right (theme+clock) on row 1 */
+  .top-bar {
+    flex-wrap: wrap;
+  }
+
+  /* Center badge cluster (mode pill, SRC badge, DISARMED, ARM DRONE):
+     reorder to row 2, full-width centered, with internal wrapping */
+  .top-bar-center {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 4px;
+  }
+
+  /* Compact badge padding at tablet for space efficiency */
+  .top-bar-center > div,
+  .top-bar-center > button {
+    padding-left: 10px;
+    padding-right: 10px;
+    min-height: 44px;   /* WCAG 2.5.5 touch target */
+    display: flex;
+    align-items: center;
+  }
+
+  /* ── BUG C FIX: Bottom telemetry bar data loss ──── */
+
+  /* Bottom bar: enable wrapping across full tablet range
+     (existing @media max-width:1024 already has this, but
+      we need it up to 1279px too) */
+  .bottom-bar {
+    flex-wrap: wrap;
+  }
+
+  /* Prevent telemetry status strip from shrinking below its content,
+     which was causing "· 10Hz" to disappear (not truncated — just clipped
+     off-screen by #root overflow:hidden as the panel shrank to nothing) */
+  .bottom-bar > :last-child {
+    flex-shrink: 0;
+  }
+
+  /* Prevent text from wrapping/collapsing in a way that hides data */
+  .bottom-bar > :last-child span {
+    white-space: nowrap;
+  }
+
+  /* Bottom bar buttons: enforce 44px touch targets */
+  .bottom-bar button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Logout button: enforce touch target */
+  .logout-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ── Console scroll containment ───────────────────── */
+.vehicle-console {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ *  Sprint 4: Login Screen Styles
+ *  Military/tactical aesthetic matching the dashboard
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+/* ── Background ────────────────────────────────────── */
+
+.login-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0c10;
+  overflow: hidden;
+  z-index: 9999;
+}
+
+.login-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: login-grid-drift 20s linear infinite;
+}
+
+@keyframes login-grid-drift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(40px, 40px); }
+}
+
+.login-scanline {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, 0.05) 2px,
+    rgba(0, 0, 0, 0.05) 4px
+  );
+  pointer-events: none;
+}
+
+/* ── Card ──────────────────────────────────────────── */
+
+.login-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  max-width: 380px;
+  padding: 40px 32px 32px;
+  margin: 0 16px;
+  background: rgba(15, 17, 23, 0.85);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(34, 211, 238, 0.12);
+  border-radius: 16px;
+  box-shadow:
+    0 0 40px rgba(34, 211, 238, 0.04),
+    0 24px 48px rgba(0, 0, 0, 0.5);
+  animation: login-card-enter 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes login-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── Shake animation ──────────────────────────────── */
+
+.login-shake {
+  animation: login-shake-anim 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes login-shake-anim {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+
+/* ── Icon ring ────────────────────────────────────── */
+
+.login-icon-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(34, 211, 238, 0.25);
+  background: rgba(34, 211, 238, 0.06);
+  color: #22d3ee;
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.08);
+}
+
+/* ── Header ───────────────────────────────────────── */
+
+.login-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #22d3ee;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.login-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e2e8f0;
+  margin: 0;
+}
+
+.login-subtitle {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #5a5f72;
+  max-width: 280px;
+  margin: 4px auto 0;
+}
+
+/* ── Input group ──────────────────────────────────── */
+
+.login-input-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-input-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: #5a5f72;
+  text-transform: uppercase;
+}
+
+.login-pin-input {
+  width: 100%;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  color: #22d3ee;
+  background: rgba(26, 29, 43, 0.6);
+  border: 1px solid rgba(34, 211, 238, 0.15);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.login-pin-input::placeholder {
+  color: #3a3f52;
+  letter-spacing: 0.5em;
+}
+
+.login-pin-input:focus {
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.08);
+}
+
+.login-pin-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Error ────────────────────────────────────────── */
+
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  animation: login-error-pulse 2s ease-in-out infinite;
+}
+
+@keyframes login-error-pulse {
+  0%, 100% { border-color: rgba(239, 68, 68, 0.2); }
+  50% { border-color: rgba(239, 68, 68, 0.4); }
+}
+
+/* ── Button ───────────────────────────────────────── */
+
+.login-btn {
+  width: 100%;
+  padding: 14px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #0a0c10;
+  background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 100%);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-height: 48px;
+}
+
+.login-btn:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.25);
+  transform: translateY(-1px);
+}
+
+.login-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.login-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.login-btn-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.login-spinner {
+  animation: spin-slow 1s linear infinite;
+}
+
+/* ── Footer ───────────────────────────────────────── */
+
+.login-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #3a3f52;
+}
+
+.login-footer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.4);
+  animation: login-dot-pulse 2s ease-in-out infinite;
+}
+
+@keyframes login-dot-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* ── Logout button (embedded in Dashboard) ────────── */
+
+.logout-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #5a5f72;
+  background: transparent;
+  border: 1px solid rgba(90, 95, 114, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-height: 32px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.logout-btn:hover {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.3);
+  background: rgba(248, 113, 113, 0.06);
+}
+
+.osm-dark { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
