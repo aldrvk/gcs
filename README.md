@@ -4,6 +4,18 @@ A real-time, hardware-agnostic Ground Control Station (GCS) designed for modular
 
 ---
 
+## KRTI 2026
+
+This is the ground control station for our team's entry in the Technology Development division of KRTI 2026, Indonesia's national flying robot contest. The entry received funding and was eliminated in the regional round.
+
+I designed and built all of the software in this repository, using an AI coding assistant.
+
+- **Telemetry server (Node.js):** reads MAVLink over UDP or serial and streams it to the browser as JSON ten times a second.
+- **Dashboard (React):** shows the map and flight instruments, sends takeoff and mode commands, and uploads missions.
+- **Why not Mission Planner:** the interface is built for people who are not drone pilots, with separate controls for search and rescue, logistics drops, and communication relay.
+
+---
+
 ## 📌 Project Overview
 
 The **Fleet Control GCS** translates binary MAVLink telemetry from an onboard Flight Controller (STM32H743) into structured JSON over WebSockets (10Hz stream). The React dashboard provides dynamic layout surfaces, interactive Leaflet mission planning, real-time Primary Flight Display (PFD) horizon gauges, 2-step safety actuators for payload drops, and high-power searchlight controls.
