@@ -35,7 +35,7 @@ node server.js
 | `SITL_UDP_PORT` | `14550` | MAVLink incoming UDP port |
 | `WS_PORT` | `8080` | HTTP REST and WebSocket server port |
 | `TRANSMISSION_RATE` | `100` | Telemetry WebSocket broadcast interval (ms) |
-| `LOGIN_PIN` | `123456` | 6-digit operator PIN for login authentication |
+| `LOGIN_PIN` | *(required)* | 6-digit operator PIN for login authentication |
 | `JWT_SECRET` | *(auto-generated)* | Secret key for signing session tokens |
 
 ---

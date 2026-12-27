@@ -9,7 +9,7 @@ Selamat datang di Buku Panduan Resmi Operasional Ground Control Station (GCS) un
 
 ### 1.1 Prosedur Masuk Sistem (Login Flow)
 1. Akses alamat web GCS melalui peramban (default: `http://localhost:5173`).
-2. Masukkan PIN Keamanan Operator 6-digit (default: `123456`).
+2. Masukkan PIN Keamanan Operator 6-digit yang diatur di `.env`.
 3. Sistem akan memverifikasi PIN dan menerbitkan enkripsi kunci token JWT. Setelah terverifikasi, dasbor navigasi utama akan terbuka otomatis.
 
 ### 1.2 Tur Tata Letak Dasbor (Layout Tour)

@@ -198,11 +198,8 @@ The WebSocket server requires a valid JWT token issued by `POST /api/login`.
 - Tokens expire in 24 hours (`JWT_EXPIRY = '24h'`).
 - Requests without a valid token are rejected at the HTTP upgrade layer with status `401 Unauthorized`.
 
-### 8.2 Security Audit Warning: Default PIN Credential
-> [!CAUTION]
-> **HARDCODED DEFAULT CREDENTIAL VULNERABILITY**:  
-> In `server.js` (lines 960–980), `LOGIN_PIN` defaults to `123456` if `process.env.LOGIN_PIN` is not configured.  
-> **Mandatory Remediation**: Production deployments MUST set strong unique values for `LOGIN_PIN` and `JWT_SECRET` in `.env`. The backend must throw a startup exception if `NODE_ENV=production` is run with default credentials.
+### 8.2 Operator PIN
+`LOGIN_PIN` has no default. The server refuses to start until it is set in `.env`.
 
 ---
 

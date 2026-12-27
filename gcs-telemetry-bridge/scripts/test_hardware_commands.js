@@ -18,7 +18,7 @@ async function getJwtToken() {
             });
         });
         req.on('error', reject);
-        req.write(JSON.stringify({ pin: '123456' }));
+        req.write(JSON.stringify({ pin: process.env.LOGIN_PIN }));
         req.end();
     });
 }

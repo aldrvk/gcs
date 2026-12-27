@@ -30,7 +30,7 @@ npm install
 cp .env.example .env
 node server.js
 ```
-*(Default WebSocket server runs on `ws://localhost:8080` with PIN authentication `123456`)*
+*(Default WebSocket server runs on `ws://localhost:8080` with the PIN set in `.env`)*
 
 ### 2. Frontend Web Dashboard
 ```bash
@@ -38,7 +38,7 @@ cd gcs-web-client
 npm install
 npm run dev
 ```
-Open `http://localhost:5173/` in your browser and enter the PIN `123456`.
+Open `http://localhost:5173/` in your browser and enter the PIN from your `.env`.
 
 ---
 
